@@ -4,7 +4,7 @@ The EngApp backend lets a few testers (and the owner) use online AI in the EngAp
 
 - Status: designed 2026-12-21; built story by story ([stories/BACKLOG.md](../stories/BACKLOG.md)).
 - Scope: testers only. No App Store release, no iCloud sync. A public release would add Sign in with Apple (app story QA-08).
-- Flows step by step: [SEQUENCES.md](SEQUENCES.md). Deploying and running it: [DEPLOYMENT.md](DEPLOYMENT.md). Logs and investigating problems: [LOGGING.md](LOGGING.md).
+- Flows step by step: [SEQUENCES.md](SEQUENCES.md). Deploying and running it: [DEPLOYMENT.md](DEPLOYMENT.md). Logs and investigating problems: [LOGGING.md](LOGGING.md). The code file by file: [CODE-GUIDE.md](CODE-GUIDE.md), and the workflows through it: [CODE-SEQUENCES.md](CODE-SEQUENCES.md).
 
 ## 1. The basics (glossary)
 
@@ -212,7 +212,7 @@ infra/
 .github/workflows/
   ci.yml          pull requests: npm test, build, terraform fmt/validate/plan
   deploy.yml      main: build, terraform apply, smoke check of /health
-docs/             ARCHITECTURE.md (this), SEQUENCES.md, DEPLOYMENT.md, LOGGING.md
+docs/             ARCHITECTURE.md (this), SEQUENCES.md, DEPLOYMENT.md, LOGGING.md, CODE-GUIDE.md, CODE-SEQUENCES.md
 stories/          backlog and one file per story
 plans/            one plan per story and PROGRESS.md
 ```

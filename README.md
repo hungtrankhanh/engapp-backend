@@ -25,6 +25,8 @@ flowchart LR
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Glossary, components, IAM, API, data model, security, cost, layout, tools, decisions log |
 | [docs/SEQUENCES.md](docs/SEQUENCES.md) | Every flow as a sequence diagram: set-up, deploys, admin sign-in, testers, keys, app sign-in, streaming, limits, expired tokens |
 | [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | One-time bootstrap, deploying, everyday operations, troubleshooting |
+| [docs/CODE-GUIDE.md](docs/CODE-GUIDE.md) | Every file and function of the code, what it does and why |
+| [docs/CODE-SEQUENCES.md](docs/CODE-SEQUENCES.md) | 30 sequence diagrams through the real files and functions, one per workflow |
 | [docs/LOGGING.md](docs/LOGGING.md) | Log format, events, request IDs, saved queries: how to investigate a problem |
 | [stories/BACKLOG.md](stories/BACKLOG.md) | The stories in build order |
 | [plans/PROGRESS.md](plans/PROGRESS.md) | What is built |
