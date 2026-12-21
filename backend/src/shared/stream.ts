@@ -22,6 +22,15 @@ export function lambdaHandler(serve: (request: HttpRequest) => Promise<HttpRespo
       headers: response.headers,
     });
     out.write(response.body);
-    out.end();
+    try {
+      if (response.stream) {
+        for await (const piece of response.stream) {
+          if (out.destroyed) break; // the app went away: stopping ends the provider call too
+          if (!out.write(piece)) await new Promise((resolve) => (out.once("drain", resolve), out.once("close", resolve)));
+        }
+      }
+    } finally {
+      out.end();
+    }
   });
 }

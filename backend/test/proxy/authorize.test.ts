@@ -12,7 +12,7 @@ async function setup() {
   const key = newSigningKey();
   const authorize = (authorization?: string, at = now) =>
     authorizeTester(
-      { method: "POST", path: "/ai/x", headers: authorization === undefined ? {} : { authorization }, body: undefined, requestId: "r" },
+      { method: "POST", path: "/ai/x", query: "", headers: authorization === undefined ? {} : { authorization }, body: undefined, requestId: "r" },
       { testers: store, signingKey: async () => key, now: () => at },
     );
   const token = (sub = "lan", ver = 1, signingKey = key) => signToken(sub, ver, signingKey, now).token;

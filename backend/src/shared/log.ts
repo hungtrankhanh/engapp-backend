@@ -38,6 +38,7 @@ const allowed = new Set([
   "coldStart",
   "target",
   "lockedUntil",
+  "bytes",
 ]);
 
 const rank: Record<Level, number> = { DEBUG: 10, INFO: 20, WARN: 30, ERROR: 40 };

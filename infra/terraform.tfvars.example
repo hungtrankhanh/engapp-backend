@@ -9,3 +9,5 @@ cognito_domain_prefix = "engapp-admin-x7k2" # PLACEHOLDER: any unused prefix (lo
 # Optional
 # log_level          = "INFO" # DEBUG while investigating, then back to INFO
 # log_retention_days = 30
+# ai_proxy_reserved_concurrency = 10 # only once the account's Lambda limit is above 10
+# allowed_models = { gemini = [...], claude = [...], openai = [...] } # defaults: the app's ModelCatalog

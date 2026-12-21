@@ -212,3 +212,37 @@ run "proxy_may_read_and_update_testers_and_get_or_create_only_the_signing_key" {
     error_message = "The proxy may get or create only /engapp/token-signing-key"
   }
 }
+
+run "proxy_may_read_ai_keys_and_gets_the_model_allowlist" {
+  command = apply
+
+  assert {
+    condition = (jsondecode(aws_iam_role_policy.proxy_keys.policy).Statement[0].Action == "ssm:GetParameter" &&
+    jsondecode(aws_iam_role_policy.proxy_keys.policy).Statement[0].Resource == "arn:aws:ssm:ap-southeast-1:123456789012:parameter/engapp/keys/*")
+    error_message = "The proxy may read only the AI key parameters"
+  }
+  assert {
+    condition     = contains(jsondecode(module.ai_proxy.environment["ALLOWED_MODELS"]).gemini, "gemini-3.8-flash") && contains(jsondecode(module.ai_proxy.environment["ALLOWED_MODELS"]).claude, "claude-haiku-5-5")
+    error_message = "The allowlist reaches the proxy as JSON"
+  }
+  assert {
+    condition     = module.ai_proxy.reserved_concurrency == -1
+    error_message = "No reservation by default (new accounts can't reserve any)"
+  }
+}
+
+run "reserved_concurrency_can_be_set" {
+  command = plan
+  variables { ai_proxy_reserved_concurrency = 5 }
+
+  assert {
+    condition     = module.ai_proxy.reserved_concurrency == 5
+    error_message = "The variable sets the proxy's reserved concurrency"
+  }
+}
+
+run "allowed_models_need_every_provider" {
+  command = plan
+  variables { allowed_models = { gemini = ["gemini-3.8-flash"] } }
+  expect_failures = [var.allowed_models]
+}

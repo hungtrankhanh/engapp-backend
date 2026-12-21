@@ -17,8 +17,10 @@ export function urlEvent(
   headers: Record<string, string> = {},
   body?: string,
 ): FunctionUrlEvent {
+  const [path = "", query] = rawPath.split("?", 2);
   return {
-    rawPath,
+    rawPath: path,
+    ...(query === undefined ? {} : { rawQueryString: query }),
     headers,
     ...(body === undefined ? {} : { body }),
     isBase64Encoded: false,

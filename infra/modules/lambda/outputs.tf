@@ -14,3 +14,11 @@ output "role_name" {
   description = "For later stories to attach DynamoDB and Parameter Store access."
   value       = aws_iam_role.this.name
 }
+
+output "environment" {
+  value = aws_lambda_function.this.environment[0].variables
+}
+
+output "reserved_concurrency" {
+  value = aws_lambda_function.this.reserved_concurrent_executions
+}

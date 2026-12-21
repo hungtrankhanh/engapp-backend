@@ -1,7 +1,7 @@
 import { GetParameterCommand, ParameterAlreadyExists, ParameterNotFound, PutParameterCommand, SSMClient } from "@aws-sdk/client-ssm";
 import { mockClient } from "aws-sdk-client-mock";
 import { describe, expect, test, vi } from "vitest";
-import { cachedParameter, createIfMissing, ssmReader } from "../../src/shared/params";
+import { cachedParameter, createIfMissing, optionalParameter, ssmReader } from "../../src/shared/params";
 
 test("ssmReader asks Parameter Store for the decrypted value", async () => {
   const ssm = mockClient(SSMClient);
@@ -88,5 +88,13 @@ describe("createIfMissing", () => {
   test("other errors are not swallowed", async () => {
     mockClient(SSMClient).on(GetParameterCommand).rejects(new Error("AccessDenied"));
     await expect(createIfMissing(() => "x", new SSMClient({}))("/engapp/token-signing-key")).rejects.toThrow("AccessDenied");
+  });
+});
+
+describe("optionalParameter", () => {
+  test("a parameter never created reads as undefined; other errors are not hidden", async () => {
+    expect(await optionalParameter(async () => "k")).toBe("k");
+    expect(await optionalParameter(async () => Promise.reject(new ParameterNotFound({ message: "x", $metadata: {} })))).toBeUndefined();
+    await expect(optionalParameter(async () => Promise.reject(new Error("AccessDenied")))).rejects.toThrow("AccessDenied");
   });
 });

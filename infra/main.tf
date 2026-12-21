@@ -1,14 +1,16 @@
 module "ai_proxy" {
-  source             = "./modules/lambda"
-  name               = "ai-proxy"
-  source_dir         = "${path.module}/../backend/dist/proxy"
-  invoke_mode        = "RESPONSE_STREAM"
-  timeout_seconds    = 60
-  log_level          = var.log_level
-  log_retention_days = var.log_retention_days
+  source               = "./modules/lambda"
+  name                 = "ai-proxy"
+  source_dir           = "${path.module}/../backend/dist/proxy"
+  invoke_mode          = "RESPONSE_STREAM"
+  timeout_seconds      = 60
+  log_level            = var.log_level
+  log_retention_days   = var.log_retention_days
+  reserved_concurrency = var.ai_proxy_reserved_concurrency
   environment = {
     TESTERS_TABLE         = aws_dynamodb_table.testers.name
     SIGNING_KEY_PARAMETER = local.signing_key_parameter
+    ALLOWED_MODELS        = jsonencode(var.allowed_models)
   }
 }
 
@@ -39,6 +41,19 @@ resource "aws_iam_role_policy" "proxy_signing_key" {
       Effect   = "Allow"
       Action   = ["ssm:GetParameter", "ssm:PutParameter"]
       Resource = "arn:aws:ssm:${var.aws_region}:${var.aws_account_id}:parameter${local.signing_key_parameter}"
+    }]
+  })
+}
+
+resource "aws_iam_role_policy" "proxy_keys" {
+  name = "read-ai-keys"
+  role = module.ai_proxy.role_name
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect   = "Allow"
+      Action   = "ssm:GetParameter"
+      Resource = "arn:aws:ssm:${var.aws_region}:${var.aws_account_id}:parameter/engapp/keys/*"
     }]
   })
 }

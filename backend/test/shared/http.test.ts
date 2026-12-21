@@ -23,6 +23,14 @@ describe("request ID", () => {
     expect(fromFunctionUrlEvent(urlEvent("GET", "/health", headers), lambdaId).requestId).toBe(lambdaId);
   });
 
+  test("the query string is kept apart from the path", () => {
+    expect(fromFunctionUrlEvent(urlEvent("POST", "/ai/gemini/x:streamGenerateContent?alt=sse"), lambdaId)).toMatchObject({
+      path: "/ai/gemini/x:streamGenerateContent",
+      query: "alt=sse",
+    });
+    expect(fromFunctionUrlEvent(urlEvent("GET", "/health"), lambdaId).query).toBe("");
+  });
+
   test("a base64 body is decoded", () => {
     const event = { ...urlEvent("POST", "/x", {}, Buffer.from("hi").toString("base64")), isBase64Encoded: true };
     expect(fromFunctionUrlEvent(event, lambdaId).body).toBe("hi");

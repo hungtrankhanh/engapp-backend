@@ -66,6 +66,7 @@ Each line is one flat JSON object that the shared logger (`backend/src/shared/lo
 | `coldStart` | first line of a cold start | `true` when the Lambda just started (explains slow first replies) |
 | `target` | admin actions | The tester or provider acted on (`lan`, `gemini`) |
 | `lockedUntil` | `login.locked` | When a locked tester may try again |
+| `bytes` | `ai.stream_aborted` | How much of the reply reached the app before it stopped |
 
 ### Never logged
 
@@ -82,8 +83,8 @@ Request or reply bodies (chat text, photos), passwords, password hashes, tokens,
 | `login.locked` | WARN | `tester`, `lockedUntil` (the 5th wrong password in a row) |
 | `ai.request` | INFO | `tester`, `provider`, `model`, `stream` |
 | `ai.refused` | WARN | `reason`: `no_token`, `bad_token`, `expired`, `revoked`, `disabled`, `daily_limit`, `monthly_limit`, `model_not_allowed`, `no_key` |
-| `ai.response` | INFO (2xx), WARN (4xx), ERROR (5xx) | `status`, `upstreamStatus`, `upstreamRequestId`, `durationMs`, `firstByteMs` |
-| `ai.stream_aborted` | WARN | `reason`: `client_closed`, `upstream_closed`, `timeout`; bytes sent so far |
+| `ai.response` | INFO (2xx), WARN (4xx), ERROR (5xx) | `status`, `upstreamStatus`, `upstreamRequestId`, `durationMs`, `firstByteMs`; for 502, `reason` `timeout` or `upstream_error` |
+| `ai.stream_aborted` | WARN | `reason`: `client_closed`, `upstream_closed`, `timeout`; `bytes` sent so far |
 | `params.refreshed` | DEBUG | Which parameter names were re-read (never values) |
 | `unhandled` | ERROR | `error` with stack |
 

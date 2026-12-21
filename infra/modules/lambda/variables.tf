@@ -43,3 +43,9 @@ variable "log_retention_days" {
   description = "How long CloudWatch keeps the logs."
   type        = number
 }
+
+variable "reserved_concurrency" {
+  description = "Most copies that may run at once; -1 means no reservation."
+  type        = number
+  default     = -1
+}

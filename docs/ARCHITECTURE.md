@@ -68,7 +68,7 @@ Two Lambdas on purpose: the public `ai-proxy` can only read keys and testers and
 
 | Component | AWS resource | Settings |
 | --- | --- | --- |
-| `ai-proxy` | Lambda + Function URL (`RESPONSE_STREAM`, auth `NONE`, the code checks tokens) | nodejs24.x, arm64, 256 MB, timeout 60 s, reserved concurrency from a variable |
+| `ai-proxy` | Lambda + Function URL (`RESPONSE_STREAM`, auth `NONE`, the code checks tokens) | nodejs24.x, arm64, 256 MB, timeout 60 s, optional reserved concurrency (`ai_proxy_reserved_concurrency`) |
 | `admin` | Lambda + Function URL (`BUFFERED`, auth `NONE`, the code checks Cognito tokens) | nodejs24.x, arm64, 256 MB, timeout 10 s |
 | Admin sign-in | Cognito user pool, managed login, app client (code flow with PKCE) | No self sign-up, MFA required (authenticator app), one user |
 | Testers and usage | DynamoDB table `engapp-testers` | On-demand, TTL on usage items, point-in-time recovery off (no valuable history) |
@@ -127,7 +127,7 @@ flowchart TB
 | `POST /ai/claude/v1/messages` | Bearer token | Forwards to Anthropic with `x-api-key` and `anthropic-version` |
 | `POST /ai/openai/v1/responses` | Bearer token | Forwards to OpenAI with `Authorization: Bearer <key>` |
 
-Every response carries `x-request-id` (the app's own if it sent one); it is the key to the logs. Errors are JSON `{error, reason?, requestId}`: 400 bad request, 401 no, bad or expired token, 403 tester disabled, 404 unknown path or model not on the allowlist, 413 body over 6 MB, 429 limit reached (`reason`: `daily` or `monthly`), 502 provider unreachable, 503 no key saved for that provider. A provider's own error status and body are passed through unchanged.
+Every response carries `x-request-id` (the app's own if it sent one); it is the key to the logs. Errors are JSON `{error, reason?, requestId}`: 400 `bad_request` (for Claude and OpenAI, a body without `model`), 401 `unauthorized` with `reason` `no_token`, `bad_token`, `expired` or `revoked`, 403 `disabled`, 404 `not_found` (unknown path; `reason: model_not_allowed` for a model not on the allowlist), 413 `too_large` (body over 6 MB), 429 limit reached (`reason`: `daily` or `monthly`), 502 `upstream_unreachable` (no answer within 55 s or no connection), 503 `no_key` (no key saved for that provider). A provider's own status, content type, `retry-after` and body are passed through unchanged, streamed as they arrive; Gemini's `key=` query parameter is dropped and only the server's key is sent.
 
 The request body goes to the provider unchanged; only the auth header changes. The app's providers therefore keep their request code (only the base address and auth header change). Models are checked against an allowlist (Terraform variable `allowed_models`) taken from the app's `ModelCatalog`.
 
@@ -251,3 +251,4 @@ Anything else needs the owner's approval first.
 | 2026-12-21 | BE-03: the testers table has point-in-time recovery (a few cents a month at this size) and deletion protection; tester passwords are 20 characters without look-alike letters, scrypt N=16384, r=8, p=1. |
 | 2026-12-21 | BE-03: each Lambda bundle starts with a real `require` (esbuild banner), because the AWS SDK is CommonJS; a test loads every built bundle in a plain Node process so a bundle that can't start fails before deploy. |
 | 2026-12-21 | BE-05: the `ai-proxy` creates `/engapp/token-signing-key` itself on first use instead of Terraform writing it with write-only arguments: Terraform would still refresh the parameter on every plan, putting it within reach of the pull-request plan role. Both deploy roles are denied reading it. Login checks the password before saying a tester is disabled, so a 403 never reveals a disabled username to a guesser. |
+| 2026-12-21 | BE-06: every AI reply, streamed or not, is relayed piece by piece from `fetch` into the Function URL response stream (one code path; `firstByteMs` measured on the first piece). Reserved concurrency is optional and off by default: new AWS accounts have a total of 10, and AWS refuses any reservation that leaves fewer than 10 unreserved, so a default would break the first deploy. The per-tester limits (BE-07) are the cost guard; set `ai_proxy_reserved_concurrency` once the account limit is raised. |

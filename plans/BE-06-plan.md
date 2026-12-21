@@ -1,7 +1,7 @@
 # BE-06 AI proxy: forward Gemini, Claude and OpenAI calls with streaming: implementation plan
 
 - **Story:** [BE-06](../stories/BE-06-ai-proxy-forward-gemini-claude-openai-with-streaming.md)
-- **Status:** Planned <!-- Planned → Red → Green → Done (or Blocked) -->
+- **Status:** Green <!-- Planned → Red → Green → Done (or Blocked) -->
 - **Branch:** `main` (local commits; the owner pushes)
 - **Planned:** 2026-12-21 · **Done:** —
 
@@ -53,22 +53,45 @@
 
 ## 2. Red (tests written, seen failing)
 
-- Date: —
+- Date: 2026-12-21
+- Command: `cd backend && npm test`; `cd infra && terraform test`
+- Failing tests (and why): 22 failed against typed stubs: 19 of the AI route tests (the route answered nothing, so calls fell through to 404), `the query string is kept apart from the path`, `optionalParameter`, and `a streamed body is written piece by piece`. Five passed already and say nothing yet: the three "unknown method, path or provider → 404" cases (the old fall-through), and `no body, key or token appears in any log line` (nothing was forwarded or logged). `tsc` also failed: the entry point lacked the new keys and allowlist. Terraform: `proxy_may_read_ai_keys_and_gets_the_model_allowlist` failed (no policy, output or variable), and the two runs after it were skipped.
 
 ## 3. Green (implementation, all tests passing)
 
-- Date: —
+- Date: 2026-12-21
+- Result: backend 172 passed, 0 failed (16 files; the AI tests passed 3 runs in a row against a real local HTTP server); `tsc` clean. Terraform: `fmt -check` clean, `validate` passes, `terraform test` 22 passed (`infra`), 7 passed (`infra/bootstrap`). Secret scan: none.
+- Added after green, with no code change needed: `a provider that doesn't answer in time gets 502, logged with reason timeout` (an edge case from the plan).
+- Refactor done: `createProxyRoute` tries a list of routes (login, AI), like the admin side; `ai.response` levels follow docs/LOGGING.md (ERROR for 5xx).
 
 ## 4. What actually changed
 
 | File | Planned? | Note |
 | --- | --- | --- |
+| `backend/src/proxy/ai.ts`, `routes.ts`, `handler.ts` | yes | |
+| `backend/src/shared/http.ts`, `stream.ts`, `log.ts` | yes | |
+| `backend/src/shared/params.ts` | no | `optionalParameter`: a key never saved reads as undefined (→ 503) |
+| `backend/test/helpers.ts`, `test/proxy/fixtures.ts`, `test/proxy/ai.test.ts`, `test/shared/{http,stream,params}.test.ts` | yes | |
+| `backend/test/proxy/authorize.test.ts` | no | The request type gained `query` |
+| `infra/main.tf`, `variables.tf`, `terraform.tfvars.example`, `modules/lambda/{main,variables,outputs}.tf`, `tests/admin.tftest.hcl` | yes | |
+| `docs/ARCHITECTURE.md`, `LOGGING.md`, `DEPLOYMENT.md` | yes | |
 
 ## 5. Acceptance criteria
 
 | # | Criterion (short) | Proven by |
 | --- | --- | --- |
+| 1 | Gemini stream arrives in pieces | test `a Gemini streaming reply arrives in pieces as Gemini sends it` (the first piece is read before the stub sends the second); `a streamed body is written piece by piece…` |
+| 2 | Claude and OpenAI reach the provider with the right key header | test `… gets the body unchanged with its own key header and never the tester's token` (3 providers) |
+| 3 | Model not allowed or unknown path: 404, nothing sent | test `… answers 404` (5 cases) |
+| 4 | No or bad token: 401, nothing sent | test `no token or a bad token answers 401, a disabled tester 403` |
+| 5 | Provider error: same status | test `a provider 429/500 reaches the app with the same status and body` |
+| 6 | No key: 503, nothing sent | test `no key saved for the provider answers 503` |
+| 7 | No body, key or token in the logs | test `no body, key or token appears in any log line` |
+| 8 | `ai.request`/`ai.response` with the fields; `ai.refused`; `ai.stream_aborted` | tests `ai.request and ai.response share the request ID…`, `a refusal logs ai.refused with its reason`, `a stream the app stops reading…`, `a stream the provider breaks…` |
+
+Checked after the first deploy (BE-10, owner's go-ahead): one short Gemini call through the proxy with `curl`.
 
 ## 6. Notes for later stories
 
-—
+- **BE-07:** the limit check goes in `aiRoute` after the model check and before the key read (docs/SEQUENCES.md §8): 429 `{error: "limit_reached", reason: "daily" | "monthly"}` and `ai.refused` with `daily_limit` or `monthly_limit`. Refused calls (401, 403, 404, 413) don't count.
+- **App BE-09:** the app's base addresses become `<ai_proxy_url>/ai/gemini`, `/ai/claude`, `/ai/openai`; the paths after them are the providers' own.

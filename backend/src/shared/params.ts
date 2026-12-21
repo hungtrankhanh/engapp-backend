@@ -58,3 +58,13 @@ export function createIfMissing(make: () => string, client?: SSMClient): ReadPar
     }
   };
 }
+
+/** A parameter's value, or undefined when it was never created (an AI key not saved yet). */
+export async function optionalParameter(get: () => Promise<string>): Promise<string | undefined> {
+  try {
+    return await get();
+  } catch (error) {
+    if (error instanceof ParameterNotFound) return undefined;
+    throw error;
+  }
+}

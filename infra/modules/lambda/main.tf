@@ -51,6 +51,8 @@ resource "aws_lambda_function" "this" {
   memory_size      = var.memory_mb
   timeout          = var.timeout_seconds
 
+  reserved_concurrent_executions = var.reserved_concurrency
+
   environment {
     variables = merge(var.environment, { LOG_LEVEL = var.log_level })
   }

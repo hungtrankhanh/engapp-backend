@@ -5,6 +5,7 @@ import { createLogger, type Logger, type Write } from "./log";
 export interface HttpRequest {
   method: string;
   path: string;
+  query: string; // without the "?"
   headers: Record<string, string | undefined>;
   body: string | undefined;
   requestId: string;
@@ -14,6 +15,8 @@ export interface HttpResponse {
   status: number;
   headers: Record<string, string>;
   body: string;
+  /** Sent piece by piece after `body` (an AI provider's reply relayed as it arrives). */
+  stream?: AsyncIterable<Uint8Array>;
 }
 
 export type Route = (request: HttpRequest, log: Logger) => Promise<HttpResponse> | HttpResponse;
@@ -21,6 +24,7 @@ export type Route = (request: HttpRequest, log: Logger) => Promise<HttpResponse>
 /** The parts of a Lambda Function URL event the backend reads. Header names arrive lower-case. */
 export interface FunctionUrlEvent {
   rawPath: string;
+  rawQueryString?: string;
   headers?: Record<string, string | undefined>;
   body?: string;
   isBase64Encoded?: boolean;
@@ -40,6 +44,7 @@ export function fromFunctionUrlEvent(event: FunctionUrlEvent, lambdaRequestId: s
   return {
     method: event.requestContext.http.method,
     path: event.rawPath,
+    query: event.rawQueryString ?? "",
     headers,
     body,
     requestId: callerId !== undefined && safeRequestId.test(callerId) ? callerId : lambdaRequestId,
