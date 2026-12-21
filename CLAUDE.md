@@ -55,6 +55,11 @@ A criterion that needs the real AWS account is a recorded manual check; until th
 - Never weaken, skip or delete a test to make it pass; fix the code, or fix a wrong test in a separate, explained step.
 - Live checks (deploy smoke, a real AI call) only with the owner's go-ahead: they cost money.
 
+## Docs and diagrams
+
+- Draw every diagram or chart as Mermaid in a ```` ```mermaid ```` block inside Markdown (flowchart, sequenceDiagram, erDiagram, stateDiagram-v2), so it renders on GitHub, in VS Code, JetBrains IDEs and other editors. No image-only diagrams, ASCII art or tool-specific formats (draw.io, PlantUML).
+- Quote labels that contain punctuation; use `<br/>` for line breaks.
+
 ## Commits
 
 - One commit per story step, with a plain message describing the change.
