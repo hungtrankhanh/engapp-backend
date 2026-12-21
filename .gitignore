@@ -1,0 +1,21 @@
+# Node
+node_modules/
+backend/dist/
+coverage/
+*.log
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+crash.log
+# Real values stay on your machine; only the example is committed
+*.tfvars
+!*.tfvars.example
+.terraform.tfstate.lock.info
+
+# Secrets and OS
+.env
+.env.*
+.DS_Store
