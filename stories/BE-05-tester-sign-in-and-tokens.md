@@ -7,7 +7,7 @@
 | Estimate | 2 days |
 | Depends on | [BE-01](BE-01-terraform-foundation-and-deploy-pipeline.md), [BE-03](BE-03-admin-create-and-manage-testers.md) |
 | Unblocks | BE-06, app BE-08 |
-| Status | To do |
+| Status | Planned |
 
 ## User story
 

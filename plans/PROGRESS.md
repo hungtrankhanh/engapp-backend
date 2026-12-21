@@ -4,7 +4,7 @@ Every story in build order. Update a row whenever its plan changes status (rules
 
 | Stories | Done | In progress | Not started |
 | --- | --- | --- | --- |
-| 8 | 0 | 4 | 4 |
+| 8 | 0 | 5 | 3 |
 
 | # | Story | Title | Est. | Plan | Status | Planned | Done | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -12,7 +12,7 @@ Every story in build order. Update a row whenever its plan changes status (rules
 | 2 | [BE-02](../stories/BE-02-admin-sign-in-with-cognito-and-admin-page-shell.md) | Admin sign-in with Cognito and the admin page shell | 2 | [plan](BE-02-plan.md) | Green | 2026-12-21 | | Done after the first deploy |
 | 3 | [BE-03](../stories/BE-03-admin-create-and-manage-testers.md) | Admin: create and manage testers | 2 | [plan](BE-03-plan.md) | Green | 2026-12-21 | | Done after the first deploy |
 | 4 | [BE-04](../stories/BE-04-admin-set-the-ai-keys.md) | Admin: set the AI keys | 1 | [plan](BE-04-plan.md) | Green | 2026-12-21 | | Done after the first deploy |
-| 5 | [BE-05](../stories/BE-05-tester-sign-in-and-tokens.md) | Tester sign-in and tokens | 2 | | Not started | | | |
+| 5 | [BE-05](../stories/BE-05-tester-sign-in-and-tokens.md) | Tester sign-in and tokens | 2 | [plan](BE-05-plan.md) | Planned | 2026-12-21 | | |
 | 6 | [BE-06](../stories/BE-06-ai-proxy-forward-gemini-claude-openai-with-streaming.md) | AI proxy: forward Gemini, Claude and OpenAI calls with streaming | 3 | | Not started | | | |
 | 7 | [BE-07](../stories/BE-07-per-tester-limits-and-usage.md) | Per-tester limits and usage | 1 | | Not started | | | |
 | 8 | [BE-10](../stories/BE-10-go-live-with-testers.md) | Go live with testers | 1 | | Not started | | | |
