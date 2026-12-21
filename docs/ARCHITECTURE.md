@@ -234,7 +234,7 @@ Anything else needs the owner's approval first.
 | 2026-12-21 | AI calls go through a proxy; keys never go to the app (a downloaded key can be copied and can't be taken back). |
 | 2026-12-21 | Lambda with Function URLs instead of API Gateway: cheaper and supports streaming. |
 | 2026-12-21 | Parameter Store instead of Secrets Manager: same encryption and access control for free; rotation isn't possible for provider keys anyway. |
-| 2026-12-21 | Testers get a username and password from the owner (admin page); tokens last 24 hours. Sign in with Apple only for a public release. |
+| 2026-12-21 | Testers get a username and password from the owner (admin page); the app signs in once at `/auth/login` and sends a 24-hour token with each AI call (owner confirmed over sending the password every call: faster replies, password sent once a day). Sign in with Apple only for a public release. |
 | 2026-12-21 | Two Lambdas (`ai-proxy`, `admin`) with separate least-privilege roles; the admin page is served by the `admin` Lambda (HTTPS, no S3 or CloudFront needed for one small page). |
 | 2026-12-21 | The owner signs in to the admin page with Cognito and MFA instead of a typed admin password. |
 | 2026-12-21 | All infrastructure in Terraform, deployed by GitHub Actions through OIDC; one environment; nothing in the console. |
