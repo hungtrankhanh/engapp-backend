@@ -189,8 +189,8 @@ sequenceDiagram
     Proxy->>Proxy: Token: signature, expiry
     Proxy->>Proxy: Model on the allowlist?
     Proxy->>DDB: Get profile: active? tokenVersion matches?
-    Proxy->>DDB: Add 1 to DAY# and MONTH# if under the limits (conditional)
     Proxy->>SSM: Gemini key (cached)
+    Proxy->>DDB: One transaction: DAY# + 1, MONTH# + 1 if both under the limits, lastUsedAt
     Proxy->>Gemini: Same body, x-goog-api-key
     loop as words arrive
         Gemini-->>Proxy: SSE chunk
@@ -210,7 +210,7 @@ sequenceDiagram
     App->>Proxy: AI call + token
     Proxy->>DDB: Profile and conditional count
     alt over the daily or monthly limit
-        Proxy-->>App: 429 {reason: daily | monthly}
+        Proxy-->>App: 429 {error: limit_reached, reason: daily | monthly}
         App->>App: Use the on-device model; notice "You reached today's limit"
     else tester disabled
         Proxy-->>App: 403

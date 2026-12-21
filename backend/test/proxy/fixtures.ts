@@ -40,6 +40,7 @@ export async function proxyWith(...testers: { username: string; status?: "active
     allowedModels: { gemini: ["gemini-3.8-flash"], claude: ["claude-haiku-5-5"], openai: ["gpt-6-luna"] },
     upstreams,
     timeoutMs: 2_000,
+    defaultLimits: { daily: 3, monthly: 30 },
   });
   const call = (method: string, path: string, headers: Record<string, string> = {}, body?: unknown) =>
     serve("ai-proxy", route, { write: logs.write })(

@@ -101,7 +101,7 @@ curl -i "$(terraform output -raw ai_proxy_url)health"   # 200, ok, x-request-id
 | App gets 503 for one provider | No key saved for that provider |
 | App gets 404 `model_not_allowed` | The app uses a model not in `allowed_models`: add it in `infra/terraform.tfvars` (or the variable's default) and merge |
 | App gets 502 | `engapp/errors-24h`: `ai.response` with `reason` `timeout` (the provider took over 55 s) or `upstream_error` (no connection) |
-| App gets 429 | Tester reached the daily or monthly limit (`engapp/refusals`) |
+| App gets 429 | Tester reached the daily or monthly limit (`engapp/refusals`: `daily_limit`, `monthly_limit`); raise their limits in the admin page, or the defaults with `default_daily_limit`, `default_monthly_limit` |
 | Slow replies | `engapp/slow-replies`: compare `firstByteMs` (provider) with `coldStart` (Lambda start-up) |
 | Admin page says not signed in after sign-in | The Cognito callback URL doesn't match `admin_url` (Terraform sets it; re-apply) |
 | First deploy fails on the Cognito domain | The `cognito_domain_prefix` is already used by another AWS customer: choose another, update the variable, re-run |

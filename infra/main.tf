@@ -11,6 +11,8 @@ module "ai_proxy" {
     TESTERS_TABLE         = aws_dynamodb_table.testers.name
     SIGNING_KEY_PARAMETER = local.signing_key_parameter
     ALLOWED_MODELS        = jsonencode(var.allowed_models)
+    DEFAULT_DAILY_LIMIT   = tostring(var.default_daily_limit)
+    DEFAULT_MONTHLY_LIMIT = tostring(var.default_monthly_limit)
   }
 }
 

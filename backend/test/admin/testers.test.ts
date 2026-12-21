@@ -9,7 +9,14 @@ import { accessToken, config, jwks } from "./tokens";
 function setup() {
   const memory = memoryTesterStore();
   const sink = logSink();
-  const route = createRoute({ config: async () => config, verifier: (c) => cognitoVerify(c, jwks), testers: memory.store, keys: memoryKeyStore().store });
+  const route = createRoute({
+    config: async () => config,
+    verifier: (c) => cognitoVerify(c, jwks),
+    testers: memory.store,
+    keys: memoryKeyStore().store,
+    defaults: { daily: 300, monthly: 3000 },
+    now: () => new Date("2026-12-21T09:00:00Z"),
+  });
   const token = accessToken();
   const call = async (method: string, path: string, body?: unknown, auth = true) => {
     const headers: Record<string, string> = auth ? { authorization: `Bearer ${token}` } : {};
@@ -34,7 +41,9 @@ describe("admin tester routes", () => {
 
     const list = await call("GET", "/api/testers");
     expect(list.status).toBe(200);
-    expect(list.body.testers).toEqual([{ username: "lan", status: "active", createdAt: expect.any(String) }]);
+    expect(list.body.testers).toEqual([
+      { username: "lan", status: "active", createdAt: expect.any(String), requestsToday: 0, requestsThisMonth: 0 },
+    ]);
   });
 
   test("creating an existing username answers 409 and changes nothing", async () => {
@@ -156,5 +165,42 @@ describe("admin tester routes", () => {
     expect((await call("POST", "/api/testers", { username: "lan" }, false)).status).toBe(401);
     expect((await call("GET", "/api/testers", undefined, false)).status).toBe(401);
     expect(memory.profiles.size).toBe(0);
+  });
+});
+
+describe("admin limits and usage", () => {
+  test("PUT limits stores them and logs admin.limits_changed", async () => {
+    const { call, memory, logs } = setup();
+    await call("POST", "/api/testers", { username: "lan" });
+    const response = await call("PUT", "/api/testers/lan/limits", { daily: 100, monthly: 1000 });
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({ username: "lan", dailyLimit: 100, monthlyLimit: 1000 });
+    expect(memory.profiles.get("lan")).toMatchObject({ dailyLimit: 100, monthlyLimit: 1000 });
+    expect(logs.find((l) => l["event"] === "admin.limits_changed")).toMatchObject({ level: "INFO", admin: "owner@example.com", target: "lan" });
+  });
+
+  test("bad limits answer 400; an unknown tester 404", async () => {
+    const { call } = setup();
+    await call("POST", "/api/testers", { username: "lan" });
+
+    const bad = await call("PUT", "/api/testers/lan/limits", { daily: -1, monthly: 10 });
+    expect(bad.status).toBe(400);
+    expect(bad.body).toMatchObject({ error: "bad_request", reason: "Limits: whole numbers from 0 to 1,000,000" });
+    expect((await call("PUT", "/api/testers/nobody/limits", { daily: 1, monthly: 1 })).status).toBe(404);
+    expect((await call("POST", "/api/testers/lan/limits", { daily: 1, monthly: 1 })).status).toBe(404);
+  });
+
+  test("the list shows requests today and this month, own limits and the defaults", async () => {
+    const { call, memory } = setup();
+    await call("POST", "/api/testers", { username: "lan" });
+    await call("PUT", "/api/testers/lan/limits", { daily: 100, monthly: 1000 });
+    memory.usage.set("lan|DAY#2026-12-21", 7);
+    memory.usage.set("lan|DAY#2026-12-20", 50);
+    memory.usage.set("lan|MONTH#2026-12", 57);
+
+    const list = await call("GET", "/api/testers");
+    expect(list.body.defaults).toEqual({ daily: 300, monthly: 3000 });
+    expect(list.body.testers[0]).toMatchObject({ username: "lan", dailyLimit: 100, monthlyLimit: 1000, requestsToday: 7, requestsThisMonth: 57 });
   });
 });

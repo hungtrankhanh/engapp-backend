@@ -246,3 +246,19 @@ run "allowed_models_need_every_provider" {
   variables { allowed_models = { gemini = ["gemini-3.8-flash"] } }
   expect_failures = [var.allowed_models]
 }
+
+run "default_limits_reach_both_lambdas" {
+  command = apply
+
+  assert {
+    condition = alltrue([for env in [module.ai_proxy.environment, module.admin.environment] :
+    env["DEFAULT_DAILY_LIMIT"] == "300" && env["DEFAULT_MONTHLY_LIMIT"] == "3000"])
+    error_message = "Both Lambdas get 300 a day and 3,000 a month by default"
+  }
+}
+
+run "default_limits_must_be_whole_numbers_in_range" {
+  command = plan
+  variables { default_daily_limit = -1 }
+  expect_failures = [var.default_daily_limit]
+}

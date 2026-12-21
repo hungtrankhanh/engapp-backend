@@ -1,5 +1,6 @@
 // The admin Lambda's routes: the page, and the API behind a Cognito sign-in.
 // The tester routes are in testers.ts, the key routes in keys.ts.
+import type { Limits } from "../shared/limits";
 import { randomBytes } from "node:crypto";
 import { json, type HttpResponse, type Route } from "../shared/http";
 import { checkAdmin, cognitoVerify, type AdminConfig, type Verify } from "./auth";
@@ -14,6 +15,8 @@ export interface AdminDeps {
   keys: KeyStore;
   verifier?: (config: AdminConfig) => Verify;
   nonce?: () => string;
+  defaults?: Limits;
+  now?: () => Date;
 }
 
 /** One verifier per pool and client, so Cognito's signing keys are fetched once per container. */
@@ -58,8 +61,13 @@ export function createRoute({
   keys,
   verifier = reusedVerifier(),
   nonce = () => randomBytes(16).toString("base64"),
+  defaults,
+  now,
 }: AdminDeps): Route {
-  const adminRoutes = [testerRoutes(testers), keyRoutes(keys)];
+  const adminRoutes = [
+    testerRoutes(testers, { ...(defaults ? { defaults } : {}), ...(now ? { now } : {}) }),
+    keyRoutes(keys),
+  ];
   return async (request, log) => {
     const notFound = () => json(404, { error: "not_found", requestId: request.requestId });
 

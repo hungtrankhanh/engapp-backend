@@ -1,7 +1,8 @@
-import { ConditionalCheckFailedException } from "@aws-sdk/client-dynamodb";
+import { ConditionalCheckFailedException, TransactionCanceledException } from "@aws-sdk/client-dynamodb";
 import {
   BatchWriteCommand,
   DynamoDBDocumentClient,
+  TransactWriteCommand,
   GetCommand,
   PutCommand,
   QueryCommand,
@@ -43,18 +44,30 @@ describe("DynamoDB tester store", () => {
     });
   });
 
-  test("list returns profiles only, without hashes, across pages", async () => {
+  test("list returns profiles with today's and this month's requests, without hashes, across pages", async () => {
     ddb
       .on(ScanCommand)
-      .resolvesOnce({ Items: [{ username: "minh", status: "active", createdAt: "b" }], LastEvaluatedKey: { pk: "x" } })
-      .resolvesOnce({ Items: [{ username: "lan", status: "disabled", createdAt: "a" }] });
+      .resolvesOnce({
+        Items: [
+          { pk: "TESTER#minh", sk: "PROFILE", username: "minh", status: "active", createdAt: "b" },
+          { pk: "TESTER#lan", sk: "DAY#2026-12-21", requests: 4 },
+        ],
+        LastEvaluatedKey: { pk: "x" },
+      })
+      .resolvesOnce({
+        Items: [
+          { pk: "TESTER#lan", sk: "PROFILE", username: "lan", status: "disabled", createdAt: "a", dailyLimit: 50 },
+          { pk: "TESTER#lan", sk: "MONTH#2026-12", requests: 40 },
+        ],
+      });
 
-    expect(await store().list()).toEqual([
-      { username: "lan", status: "disabled", createdAt: "a" },
-      { username: "minh", status: "active", createdAt: "b" },
+    expect(await store().list(new Date("2026-12-21T23:59:59Z"))).toEqual([
+      { username: "lan", status: "disabled", createdAt: "a", dailyLimit: 50, requestsToday: 4, requestsThisMonth: 40 },
+      { username: "minh", status: "active", createdAt: "b", requestsToday: 0, requestsThisMonth: 0 },
     ]);
     const calls = ddb.commandCalls(ScanCommand);
-    expect(calls[0]!.args[0].input.FilterExpression).toBe("sk = :profile");
+    expect(calls[0]!.args[0].input.FilterExpression).toBe("sk IN (:profile, :day, :month)");
+    expect(calls[0]!.args[0].input.ExpressionAttributeValues).toEqual({ ":profile": "PROFILE", ":day": "DAY#2026-12-21", ":month": "MONTH#2026-12" });
     expect(calls[0]!.args[0].input.ProjectionExpression).not.toContain("passwordHash");
     expect(calls[1]!.args[0].input.ExclusiveStartKey).toEqual({ pk: "x" });
   });
@@ -141,6 +154,76 @@ describe("DynamoDB tester store", () => {
     expect(count).toMatchObject({
       UpdateExpression: "SET failedSignIns = :failures REMOVE lockedUntil",
       ExpressionAttributeValues: { ":failures": 2 },
+    });
+  });
+
+  const canceled = (...codes: string[]) =>
+    new TransactionCanceledException({ message: "canceled", $metadata: {}, CancellationReasons: codes.map((Code) => ({ Code })) });
+  const limits = { daily: 300, monthly: 3000 };
+  const now = new Date("2026-12-21T09:00:00Z");
+
+  test("countRequest adds to the day and month only under both limits, and sets lastUsedAt, in one transaction", async () => {
+    ddb.on(TransactWriteCommand).resolves({});
+    expect(await store().countRequest("lan", now, limits)).toBe("counted");
+
+    const items = ddb.commandCalls(TransactWriteCommand)[0]!.args[0].input.TransactItems!.map((i) => i.Update!);
+    expect(items[0]).toMatchObject({
+      TableName: "engapp-testers",
+      Key: { pk: "TESTER#lan", sk: "DAY#2026-12-21" },
+      UpdateExpression: "ADD requests :one SET expiresAt = :expires",
+      ConditionExpression: "attribute_not_exists(requests) OR requests < :limit",
+      ExpressionAttributeValues: { ":one": 1, ":limit": 300, ":expires": now.getTime() / 1000 + 40 * 86_400 },
+    });
+    expect(items[1]).toMatchObject({
+      Key: { pk: "TESTER#lan", sk: "MONTH#2026-12" },
+      ConditionExpression: "attribute_not_exists(requests) OR requests < :limit",
+      ExpressionAttributeValues: { ":one": 1, ":limit": 3000, ":expires": now.getTime() / 1000 + 400 * 86_400 },
+    });
+    expect(items[2]).toMatchObject({
+      Key: { pk: "TESTER#lan", sk: "PROFILE" },
+      UpdateExpression: "SET lastUsedAt = :now",
+      ConditionExpression: "attribute_exists(pk)",
+      ExpressionAttributeValues: { ":now": "2026-12-21T09:00:00.000Z" },
+    });
+  });
+
+  test("countRequest reports which limit stopped it, or a missing tester", async () => {
+    ddb
+      .on(TransactWriteCommand)
+      .rejectsOnce(canceled("ConditionalCheckFailed", "None", "None"))
+      .rejectsOnce(canceled("None", "ConditionalCheckFailed", "None"))
+      .rejectsOnce(canceled("None", "None", "ConditionalCheckFailed"));
+
+    expect(await store().countRequest("lan", now, limits)).toBe("daily");
+    expect(await store().countRequest("lan", now, limits)).toBe("monthly");
+    expect(await store().countRequest("lan", now, limits)).toBe("missing");
+  });
+
+  test("countRequest retries a transaction conflict, then gives up", async () => {
+    ddb.on(TransactWriteCommand).rejectsOnce(canceled("TransactionConflict", "None", "None")).resolvesOnce({});
+    expect(await store().countRequest("lan", now, limits)).toBe("counted");
+    expect(ddb.commandCalls(TransactWriteCommand)).toHaveLength(2);
+
+    ddb.reset();
+    ddb.on(TransactWriteCommand).rejects(canceled("TransactionConflict", "None", "None"));
+    await expect(store().countRequest("lan", now, limits)).rejects.toThrow();
+    expect(ddb.commandCalls(TransactWriteCommand)).toHaveLength(3);
+  });
+
+  test("a limit of 0 stops every request without writing", async () => {
+    expect(await store().countRequest("lan", now, { daily: 0, monthly: 3000 })).toBe("daily");
+    expect(await store().countRequest("lan", now, { daily: 5, monthly: 0 })).toBe("monthly");
+    expect(ddb.commandCalls(TransactWriteCommand)).toHaveLength(0);
+  });
+
+  test("setLimits stores a tester's own limits", async () => {
+    ddb.on(UpdateCommand).resolves({});
+    expect(await store().setLimits("lan", { daily: 100, monthly: 1000 })).toBe(true);
+    expect(ddb.commandCalls(UpdateCommand)[0]!.args[0].input).toMatchObject({
+      Key: { pk: "TESTER#lan", sk: "PROFILE" },
+      UpdateExpression: "SET dailyLimit = :daily, monthlyLimit = :monthly",
+      ExpressionAttributeValues: { ":daily": 100, ":monthly": 1000 },
+      ConditionExpression: "attribute_exists(pk)",
     });
   });
 

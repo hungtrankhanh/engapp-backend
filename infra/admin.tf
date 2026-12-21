@@ -14,6 +14,8 @@ module "admin" {
   environment = {
     ADMIN_CONFIG_PARAMETER = local.admin_config
     TESTERS_TABLE          = aws_dynamodb_table.testers.name
+    DEFAULT_DAILY_LIMIT    = tostring(var.default_daily_limit)
+    DEFAULT_MONTHLY_LIMIT  = tostring(var.default_monthly_limit)
   }
   log_level          = var.log_level
   log_retention_days = var.log_retention_days

@@ -161,7 +161,8 @@ One DynamoDB table, `engapp-testers`, partition key `pk`, sort key `sk`.
 - Usernames: 3–32 characters, lower-case letters, digits, `-` and `_`.
 - Days and months are UTC.
 - `tokenVersion` goes up on a password reset, so older tokens stop working at once.
-- Default limits: 300 requests a day, 3,000 a month (Terraform variables).
+- Default limits: 300 requests a day, 3,000 a month (Terraform variables `default_daily_limit`, `default_monthly_limit`); a tester's own `dailyLimit`, `monthlyLimit` win. A limit of 0 pauses a tester without disabling them.
+- Counting: one transaction adds 1 to `DAY#` and `MONTH#` only while each is under its limit, and sets `lastUsedAt`; all or nothing, so two calls at the last free slot can't both pass. It runs last, after the token, model and key checks, so a refused call never uses quota. Over a limit: 429 `{error: "limit_reached", reason: "daily" | "monthly"}`.
 
 ### Tester token
 
@@ -252,3 +253,4 @@ Anything else needs the owner's approval first.
 | 2026-12-21 | BE-03: each Lambda bundle starts with a real `require` (esbuild banner), because the AWS SDK is CommonJS; a test loads every built bundle in a plain Node process so a bundle that can't start fails before deploy. |
 | 2026-12-21 | BE-05: the `ai-proxy` creates `/engapp/token-signing-key` itself on first use instead of Terraform writing it with write-only arguments: Terraform would still refresh the parameter on every plan, putting it within reach of the pull-request plan role. Both deploy roles are denied reading it. Login checks the password before saying a tester is disabled, so a 403 never reveals a disabled username to a guesser. |
 | 2026-12-21 | BE-06: every AI reply, streamed or not, is relayed piece by piece from `fetch` into the Function URL response stream (one code path; `firstByteMs` measured on the first piece). Reserved concurrency is optional and off by default: new AWS accounts have a total of 10, and AWS refuses any reservation that leaves fewer than 10 unreserved, so a default would break the first deploy. The per-tester limits (BE-07) are the cost guard; set `ai_proxy_reserved_concurrency` once the account limit is raised. |
+| 2026-12-21 | BE-07: usage is counted in one DynamoDB transaction (day, month, `lastUsedAt`), retried up to 3 times on a transaction conflict, and only after every other check, so a missing key or a refused model never costs a tester quota. The admin list reads today's and this month's counts in the same scan as the profiles. |

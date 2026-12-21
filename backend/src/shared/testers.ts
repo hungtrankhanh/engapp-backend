@@ -1,6 +1,7 @@
 // The testers table (docs/ARCHITECTURE.md §5), behind a small interface so routes are tested
 // with an in-memory store and both Lambdas share one set of rules.
-import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
+import { DynamoDBClient, TransactionCanceledException } from "@aws-sdk/client-dynamodb";
+import { periodKeys, type Limits } from "./limits";
 import {
   BatchWriteCommand,
   DynamoDBDocumentClient,
@@ -8,6 +9,7 @@ import {
   PutCommand,
   QueryCommand,
   ScanCommand,
+  TransactWriteCommand,
   UpdateCommand,
 } from "@aws-sdk/lib-dynamodb";
 
@@ -28,16 +30,24 @@ export interface TesterProfile {
 }
 
 /** What the admin list may show: never the hash or sign-in counters. */
-export type TesterSummary = Pick<TesterProfile, "username" | "status" | "createdAt" | "lastUsedAt" | "dailyLimit" | "monthlyLimit">;
+export type TesterSummary = Pick<TesterProfile, "username" | "status" | "createdAt" | "lastUsedAt" | "dailyLimit" | "monthlyLimit"> & {
+  requestsToday: number;
+  requestsThisMonth: number;
+};
+
+export type CountResult = "counted" | "daily" | "monthly" | "missing";
 
 export interface TesterStore {
   create(username: string, passwordHash: string, now: Date): Promise<boolean>;
-  list(): Promise<TesterSummary[]>;
+  list(now: Date): Promise<TesterSummary[]>;
   setStatus(username: string, status: TesterStatus): Promise<boolean>;
   resetPassword(username: string, passwordHash: string): Promise<boolean>;
   delete(username: string): Promise<boolean>;
   get(username: string): Promise<TesterProfile | undefined>;
   saveSignIn(username: string, failedSignIns: number, lockedUntil?: Date): Promise<boolean>;
+  /** Adds one request to today and this month unless a limit is reached; all or nothing. */
+  countRequest(username: string, now: Date, limits: Limits): Promise<CountResult>;
+  setLimits(username: string, limits: Limits): Promise<boolean>;
 }
 
 export const validUsername = /^[a-z0-9_-]{3,32}$/;
@@ -97,24 +107,37 @@ export function dynamoTesterStore(
         ),
       ),
 
-    async list() {
-      const testers: TesterSummary[] = [];
+    // One scan reads the profiles with today's and this month's counts.
+    async list(now) {
+      const { day, month } = periodKeys(now);
+      const profiles: Omit<TesterSummary, "requestsToday" | "requestsThisMonth">[] = [];
+      const counts = new Map<string, number>(); // "TESTER#lan|DAY#…" → requests
       let start: Record<string, unknown> | undefined;
       do {
         const page = await client.send(
           new ScanCommand({
             TableName: table,
-            FilterExpression: "sk = :profile",
-            ProjectionExpression: "username, #status, createdAt, lastUsedAt, dailyLimit, monthlyLimit",
+            FilterExpression: "sk IN (:profile, :day, :month)",
+            ProjectionExpression: "pk, sk, username, #status, createdAt, lastUsedAt, dailyLimit, monthlyLimit, requests",
             ExpressionAttributeNames: { "#status": "status" },
-            ExpressionAttributeValues: { ":profile": "PROFILE" },
+            ExpressionAttributeValues: { ":profile": "PROFILE", ":day": day, ":month": month },
             ...(start ? { ExclusiveStartKey: start } : {}),
           }),
         );
-        testers.push(...((page.Items ?? []) as TesterSummary[]));
+        for (const item of page.Items ?? []) {
+          const { pk, sk, requests, ...profile } = item as Record<string, unknown>;
+          if (sk === "PROFILE") profiles.push(profile as (typeof profiles)[number]);
+          else counts.set(`${String(pk)}|${String(sk)}`, Number(requests ?? 0));
+        }
         start = page.LastEvaluatedKey;
       } while (start !== undefined);
-      return testers.sort((a, b) => a.username.localeCompare(b.username));
+      return profiles
+        .map((profile) => ({
+          ...profile,
+          requestsToday: counts.get(`TESTER#${profile.username}|${day}`) ?? 0,
+          requestsThisMonth: counts.get(`TESTER#${profile.username}|${month}`) ?? 0,
+        }))
+        .sort((a, b) => a.username.localeCompare(b.username));
     },
 
     setStatus: (username, status) =>
@@ -169,5 +192,51 @@ export function dynamoTesterStore(
             ":failures": failedSignIns,
             ":until": lockedUntil.toISOString(),
           }),
+
+    // Three updates in one transaction: today and this month go up by one only while both are under
+    // their limits, and lastUsedAt is set. Two calls at the last free slot can't both pass.
+    async countRequest(username, now, limits) {
+      if (limits.daily <= 0) return "daily";
+      if (limits.monthly <= 0) return "monthly";
+      const { day, month, dayExpiresAt, monthExpiresAt } = periodKeys(now);
+      const counter = (sk: string, limit: number, expires: number) => ({
+        Update: {
+          TableName: table,
+          Key: { pk: `TESTER#${username}`, sk },
+          UpdateExpression: "ADD requests :one SET expiresAt = :expires",
+          ConditionExpression: "attribute_not_exists(requests) OR requests < :limit",
+          ExpressionAttributeValues: { ":one": 1, ":limit": limit, ":expires": expires },
+        },
+      });
+      const items = [
+        counter(day, limits.daily, dayExpiresAt),
+        counter(month, limits.monthly, monthExpiresAt),
+        {
+          Update: {
+            TableName: table,
+            Key: key(username),
+            UpdateExpression: "SET lastUsedAt = :now",
+            ConditionExpression: "attribute_exists(pk)",
+            ExpressionAttributeValues: { ":now": now.toISOString() },
+          },
+        },
+      ];
+      for (let attempt = 1; ; attempt += 1) {
+        try {
+          await client.send(new TransactWriteCommand({ TransactItems: items }));
+          return "counted";
+        } catch (error) {
+          if (!(error instanceof TransactionCanceledException)) throw error;
+          const codes = (error.CancellationReasons ?? []).map((reason) => reason.Code);
+          if (codes[0] === "ConditionalCheckFailed") return "daily";
+          if (codes[1] === "ConditionalCheckFailed") return "monthly";
+          if (codes[2] === "ConditionalCheckFailed") return "missing";
+          if (!codes.includes("TransactionConflict") || attempt === 3) throw error;
+        }
+      }
+    },
+
+    setLimits: (username, limits) =>
+      update(username, "SET dailyLimit = :daily, monthlyLimit = :monthly", { ":daily": limits.daily, ":monthly": limits.monthly }),
   };
 }

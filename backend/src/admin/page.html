@@ -21,6 +21,8 @@
   #message { color: #b91c1c; min-height: 1.5em; }
   form.inline { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; margin: 1rem 0; }
   input { font: inherit; padding: 0.5rem 0.75rem; min-height: 44px; border: 1px solid var(--line); border-radius: 8px; }
+  input[type="number"] { width: 7rem; }
+  form.limits { margin: 0; }
   table { width: 100%; border-collapse: collapse; margin-top: 0.5rem; }
   th, td { text-align: left; padding: 0.5rem; border-bottom: 1px solid var(--line); vertical-align: middle; }
   td.actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
@@ -171,8 +173,45 @@ function action(label, onClick, secondary = true) {
 const when = (iso) => (iso ? new Date(iso).toLocaleString() : "never");
 const post = (path) => api(path, { method: "POST" });
 
+function limitsForm(name, daily, monthly) {
+  const form = document.createElement("form");
+  form.className = "inline limits";
+  const field = (value, label) => {
+    const input = document.createElement("input");
+    input.type = "number";
+    input.min = "0";
+    input.max = "1000000";
+    input.step = "1";
+    input.required = true;
+    input.value = String(value);
+    input.setAttribute("aria-label", label + " for " + name);
+    return input;
+  };
+  const day = field(daily, "Requests a day");
+  const month = field(monthly, "Requests a month");
+  const save = document.createElement("button");
+  save.type = "submit";
+  save.className = "secondary";
+  save.textContent = "Save limits";
+  form.append(day, month, save);
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    api("/api/testers/" + name + "/limits", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ daily: Number(day.value), monthly: Number(month.value) }),
+    })
+      .then(() => {
+        $("message").textContent = "";
+        return loadTesters();
+      })
+      .catch((error) => { $("message").textContent = error.message; });
+  });
+  return form;
+}
+
 async function loadTesters() {
-  const { testers } = await api("/api/testers");
+  const { testers, defaults } = await api("/api/testers");
   const box = $("testers");
   box.replaceChildren();
   if (testers.length === 0) {
@@ -184,7 +223,7 @@ async function loadTesters() {
   }
   const table = document.createElement("table");
   const head = table.createTHead().insertRow();
-  for (const title of ["Tester", "Status", "Created", "Last used", ""]) {
+  for (const title of ["Tester", "Status", "Created", "Last used", "Today", "This month", "Limits (day, month)", ""]) {
     const th = document.createElement("th");
     th.textContent = title;
     head.append(th);
@@ -193,7 +232,19 @@ async function loadTesters() {
   for (const tester of testers) {
     const row = body.insertRow();
     const name = tester.username;
-    row.append(cell(name), cell(tester.status, "status-" + tester.status), cell(when(tester.createdAt)), cell(when(tester.lastUsedAt)));
+    const daily = tester.dailyLimit ?? defaults.daily;
+    const monthly = tester.monthlyLimit ?? defaults.monthly;
+    row.append(
+      cell(name),
+      cell(tester.status, "status-" + tester.status),
+      cell(when(tester.createdAt)),
+      cell(when(tester.lastUsedAt)),
+      cell(tester.requestsToday + " / " + daily),
+      cell(tester.requestsThisMonth + " / " + monthly),
+    );
+    const limitsCell = cell("");
+    limitsCell.append(limitsForm(name, daily, monthly));
+    row.append(limitsCell);
     const actions = cell("", "actions");
     const enabled = tester.status === "active";
     actions.append(

@@ -32,6 +32,7 @@ export const lambdaId = "8f2c1e64-2d1b-4a55-9a51-6b1f0c3e7d10";
 
 /** An in-memory TesterStore with the same rules as the DynamoDB one, for route tests. */
 import type { TesterProfile, TesterStatus, TesterStore } from "../src/shared/testers";
+import { periodKeys } from "../src/shared/limits";
 
 export function memoryTesterStore() {
   const profiles = new Map<string, TesterProfile>();
@@ -49,7 +50,8 @@ export function memoryTesterStore() {
       });
       return true;
     },
-    async list() {
+    async list(now) {
+      const { day, month } = periodKeys(now);
       return [...profiles.values()]
         .sort((a, b) => a.username.localeCompare(b.username))
         .map(({ username, status, createdAt, lastUsedAt, dailyLimit, monthlyLimit }) => ({
@@ -59,6 +61,8 @@ export function memoryTesterStore() {
           ...(lastUsedAt === undefined ? {} : { lastUsedAt }),
           ...(dailyLimit === undefined ? {} : { dailyLimit }),
           ...(monthlyLimit === undefined ? {} : { monthlyLimit }),
+          requestsToday: usage.get(`${username}|${day}`) ?? 0,
+          requestsThisMonth: usage.get(`${username}|${month}`) ?? 0,
         }));
     },
     async setStatus(username, status: TesterStatus) {
@@ -91,6 +95,27 @@ export function memoryTesterStore() {
       profile.failedSignIns = failedSignIns;
       if (lockedUntil === undefined) delete profile.lockedUntil;
       else profile.lockedUntil = lockedUntil.toISOString();
+      return true;
+    },
+    // Checks and adds in one synchronous step, as the DynamoDB transaction does.
+    async countRequest(username, now, limits) {
+      const profile = profiles.get(username);
+      if (profile === undefined) return "missing";
+      const { day, month } = periodKeys(now);
+      const today = usage.get(`${username}|${day}`) ?? 0;
+      const thisMonth = usage.get(`${username}|${month}`) ?? 0;
+      if (today >= limits.daily) return "daily";
+      if (thisMonth >= limits.monthly) return "monthly";
+      usage.set(`${username}|${day}`, today + 1);
+      usage.set(`${username}|${month}`, thisMonth + 1);
+      profile.lastUsedAt = now.toISOString();
+      return "counted";
+    },
+    async setLimits(username, limits) {
+      const profile = profiles.get(username);
+      if (profile === undefined) return false;
+      profile.dailyLimit = limits.daily;
+      profile.monthlyLimit = limits.monthly;
       return true;
     },
   };

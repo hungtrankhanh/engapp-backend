@@ -70,3 +70,23 @@ variable "ai_proxy_reserved_concurrency" {
   type        = number
   default     = -1
 }
+
+variable "default_daily_limit" {
+  description = "Requests a tester may make a day (UTC) unless the admin page sets their own."
+  type        = number
+  default     = 300
+  validation {
+    condition     = var.default_daily_limit >= 0 && var.default_daily_limit <= 1000000 && floor(var.default_daily_limit) == var.default_daily_limit
+    error_message = "default_daily_limit must be a whole number from 0 to 1,000,000."
+  }
+}
+
+variable "default_monthly_limit" {
+  description = "Requests a tester may make a month (UTC) unless the admin page sets their own."
+  type        = number
+  default     = 3000
+  validation {
+    condition     = var.default_monthly_limit >= 0 && var.default_monthly_limit <= 1000000 && floor(var.default_monthly_limit) == var.default_monthly_limit
+    error_message = "default_monthly_limit must be a whole number from 0 to 1,000,000."
+  }
+}

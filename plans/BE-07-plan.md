@@ -1,7 +1,7 @@
 # BE-07 Per-tester limits and usage: implementation plan
 
 - **Story:** [BE-07](../stories/BE-07-per-tester-limits-and-usage.md)
-- **Status:** Planned <!-- Planned → Red → Green → Done (or Blocked) -->
+- **Status:** Green <!-- Planned → Red → Green → Done (or Blocked) -->
 - **Branch:** `main` (local commits; the owner pushes)
 - **Planned:** 2026-12-21 · **Done:** —
 
@@ -55,22 +55,43 @@
 
 ## 2. Red (tests written, seen failing)
 
-- Date: —
+- Date: 2026-12-21
+- Command: `cd backend && npm test`; `cd infra && terraform test`
+- Failing tests (and why): 29 failed against typed stubs (`not built`): all `limits.test.ts` cases, the store's `countRequest`, `setLimits` and new `list` tests, 8 of the 9 proxy limit tests (no count, so no 429), the 3 new admin tests, and 2 existing admin tests whose list now carries the usage counts. `refused calls … are not counted` passed already and says nothing yet (nothing was counted). Terraform: `default_limits_reach_both_lambdas` failed (no variables).
+- Existing tests changed, and why: the store's `list` test was rewritten (the scan now reads usage items too, and `list` takes the time); two admin list expectations gained `requestsToday: 0, requestsThisMonth: 0`. Both follow the story's scope; no check was weakened.
 
 ## 3. Green (implementation, all tests passing)
 
-- Date: —
+- Date: 2026-12-21
+- Result: backend 200 passed, 0 failed (18 files); `tsc` clean. Terraform: `fmt -check` clean, `validate` passes, `terraform test` 24 passed (`infra`), 7 passed (`infra/bootstrap`). Secret scan: none.
+- Browser check (headless Chrome, real routes and page): usage columns show `0 / 300` and `0 / 3000` from the defaults; the limit fields are labelled per tester; saving 100 and 1,000 updates both columns; a bad limit shows the server's reason. The BE-03 tester and BE-04 key runs pass again. No script errors, no CSP violations.
+- Refactor done: both Lambdas read the defaults through one `defaultLimits()` (with its own test).
 
 ## 4. What actually changed
 
 | File | Planned? | Note |
 | --- | --- | --- |
+| `backend/src/shared/limits.ts`, `testers.ts` | yes | |
+| `backend/src/proxy/ai.ts`, `handler.ts` | yes | |
+| `backend/src/admin/testers.ts`, `routes.ts`, `handler.ts`, `page.html` | yes | |
+| `backend/test/helpers.ts`, `test/shared/{limits,testers}.test.ts`, `test/proxy/limits.test.ts`, `test/admin/testers.test.ts` | yes | |
+| `backend/test/proxy/fixtures.ts` | no | Default limits of 3 a day for the proxy tests |
+| `infra/variables.tf`, `main.tf`, `admin.tf`, `terraform.tfvars.example`, `tests/admin.tftest.hcl` | yes | |
+| `docs/ARCHITECTURE.md`, `SEQUENCES.md`, `DEPLOYMENT.md` | yes | |
 
 ## 5. Acceptance criteria
 
 | # | Criterion (short) | Proven by |
 | --- | --- | --- |
+| 1 | At the daily limit: 429 daily, nothing forwarded | tests `at the daily limit, one more request gets 429 daily…`, `at the monthly limit, 429 monthly`, `countRequest reports which limit stopped it…` |
+| 2 | A new day starts the daily count again | tests `a new UTC day starts the daily count again`, `days and months are UTC…` |
+| 3 | Two at once at the last slot: only one forwarded | tests `two requests at once at the last allowed slot…` (route), `countRequest adds … in one transaction` (the conditions), `countRequest retries a transaction conflict, then gives up` |
+| 4 | Changed limits apply to the next request | tests `changed limits apply to the next request`, `PUT limits stores them…`, `a tester's own limits win over the defaults` |
+| 5 | Admin list shows today's and this month's requests | tests `the list shows requests today and this month…`, `list returns profiles with today's and this month's requests…`; browser check |
+| 6 | `ai.refused` with `daily_limit`/`monthly_limit`; `admin.limits_changed` | tests `a reached limit logs ai.refused…`, `PUT limits stores them and logs admin.limits_changed` |
+
+Checked on the first deploy (BE-10): the transaction's conditions against the real table.
 
 ## 6. Notes for later stories
 
-—
+- **App BE-09:** 429 with `reason` `daily` or `monthly` means "use on-device until tomorrow / next month"; other 4xx are not limits.

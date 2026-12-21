@@ -1,5 +1,6 @@
 // Lambda entry point: the routes, served with the shared request handling and response streaming.
 import { serve } from "../shared/http";
+import { defaultLimits } from "../shared/limits";
 import { cachedParameter, createIfMissing, optionalParameter } from "../shared/params";
 import { keyParameter, providers, type Provider } from "../shared/providers";
 import { lambdaHandler } from "../shared/stream";
@@ -15,6 +16,7 @@ const route = createProxyRoute({
   testers: dynamoTesterStore(process.env["TESTERS_TABLE"] ?? "engapp-testers"),
   keys: (provider) => optionalParameter(keyReaders[provider]),
   allowedModels,
+  defaultLimits: defaultLimits(),
   signingKey: cachedParameter(process.env["SIGNING_KEY_PARAMETER"] ?? "/engapp/token-signing-key", { read: createIfMissing(newSigningKey) }),
 });
 

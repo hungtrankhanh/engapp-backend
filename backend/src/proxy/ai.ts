@@ -2,6 +2,7 @@
 // body unchanged to the provider with the server's key, and relay the reply as it arrives.
 import { json, type HttpRequest, type HttpResponse } from "../shared/http";
 import type { Logger } from "../shared/log";
+import { limitsFor, type Limits } from "../shared/limits";
 import type { Provider } from "../shared/providers";
 import { authorizeTester, type AuthorizeDeps } from "./authorize";
 
@@ -11,6 +12,7 @@ export interface AiDeps extends AuthorizeDeps {
   /** Base addresses; the real providers unless a test points elsewhere. Read on every call. */
   upstreams?: Partial<Record<Provider, string>>;
   timeoutMs?: number;
+  defaultLimits: Limits;
 }
 
 interface Call {
@@ -71,7 +73,7 @@ function match(request: HttpRequest): Call | undefined {
 }
 
 export function aiRoute(deps: AiDeps) {
-  const { keys, allowedModels, timeoutMs = 55_000 } = deps;
+  const { keys, allowedModels, timeoutMs = 55_000, defaultLimits, now = () => new Date() } = deps;
 
   return async (request: HttpRequest, log: Logger): Promise<HttpResponse | undefined> => {
     const call = match(request);
@@ -97,6 +99,13 @@ export function aiRoute(deps: AiDeps) {
     }
     const key = await keys(provider);
     if (key === undefined) return refuse(503, "no_key", { error: "no_key" }, tester);
+
+    // Counted last, so a refused call never uses the tester's quota.
+    const count = await deps.testers.countRequest(tester, now(), limitsFor(authorization.tester, defaultLimits));
+    if (count === "missing") return refuse(401, "revoked", { error: "unauthorized", reason: "revoked" }, tester);
+    if (count !== "counted") {
+      return refuse(429, `${count}_limit`, { error: "limit_reached", reason: count }, tester);
+    }
 
     log.info("ai.request", { tester, provider, model, stream });
     const started = Date.now();

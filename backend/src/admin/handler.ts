@@ -1,5 +1,6 @@
 // Lambda entry point for the admin page and its API.
 import { serve } from "../shared/http";
+import { defaultLimits } from "../shared/limits";
 import { cachedParameter } from "../shared/params";
 import { lambdaHandler } from "../shared/stream";
 import type { AdminConfig } from "./auth";
@@ -14,4 +15,5 @@ export const handler = lambdaHandler(serve("admin", createRoute({
     config,
     testers: dynamoTesterStore(process.env["TESTERS_TABLE"] ?? "engapp-testers"),
     keys: ssmKeyStore(),
+    defaults: defaultLimits(),
   }), { level: process.env["LOG_LEVEL"] }));
