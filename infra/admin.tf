@@ -6,12 +6,15 @@ locals {
 }
 
 module "admin" {
-  source             = "./modules/lambda"
-  name               = "admin"
-  source_dir         = "${path.module}/../backend/dist/admin"
-  invoke_mode        = "BUFFERED"
-  timeout_seconds    = 10
-  environment        = { ADMIN_CONFIG_PARAMETER = local.admin_config }
+  source          = "./modules/lambda"
+  name            = "admin"
+  source_dir      = "${path.module}/../backend/dist/admin"
+  invoke_mode     = "BUFFERED"
+  timeout_seconds = 10
+  environment = {
+    ADMIN_CONFIG_PARAMETER = local.admin_config
+    TESTERS_TABLE          = aws_dynamodb_table.testers.name
+  }
   log_level          = var.log_level
   log_retention_days = var.log_retention_days
 }
@@ -121,6 +124,22 @@ resource "aws_iam_role_policy" "admin_config" {
       Effect   = "Allow"
       Action   = "ssm:GetParameter"
       Resource = aws_ssm_parameter.admin_config.arn
+    }]
+  })
+}
+
+resource "aws_iam_role_policy" "admin_testers" {
+  name = "manage-testers"
+  role = module.admin.role_name
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect = "Allow"
+      Action = [
+        "dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem", "dynamodb:DeleteItem",
+        "dynamodb:Query", "dynamodb:Scan", "dynamodb:BatchWriteItem",
+      ]
+      Resource = aws_dynamodb_table.testers.arn
     }]
   })
 }

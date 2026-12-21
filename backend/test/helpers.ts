@@ -27,3 +27,58 @@ export function urlEvent(
 }
 
 export const lambdaId = "8f2c1e64-2d1b-4a55-9a51-6b1f0c3e7d10";
+
+/** An in-memory TesterStore with the same rules as the DynamoDB one, for route tests. */
+import type { TesterProfile, TesterStatus, TesterStore } from "../src/shared/testers";
+
+export function memoryTesterStore() {
+  const profiles = new Map<string, TesterProfile>();
+  const usage = new Map<string, number>(); // "lan|DAY#2026-12-21" → requests
+  const store: TesterStore = {
+    async create(username, passwordHash, now) {
+      if (profiles.has(username)) return false;
+      profiles.set(username, {
+        username,
+        passwordHash,
+        status: "active",
+        tokenVersion: 1,
+        failedSignIns: 0,
+        createdAt: now.toISOString(),
+      });
+      return true;
+    },
+    async list() {
+      return [...profiles.values()]
+        .sort((a, b) => a.username.localeCompare(b.username))
+        .map(({ username, status, createdAt, lastUsedAt, dailyLimit, monthlyLimit }) => ({
+          username,
+          status,
+          createdAt,
+          ...(lastUsedAt === undefined ? {} : { lastUsedAt }),
+          ...(dailyLimit === undefined ? {} : { dailyLimit }),
+          ...(monthlyLimit === undefined ? {} : { monthlyLimit }),
+        }));
+    },
+    async setStatus(username, status: TesterStatus) {
+      const profile = profiles.get(username);
+      if (profile === undefined) return false;
+      profile.status = status;
+      return true;
+    },
+    async resetPassword(username, passwordHash) {
+      const profile = profiles.get(username);
+      if (profile === undefined) return false;
+      profile.passwordHash = passwordHash;
+      profile.tokenVersion += 1;
+      profile.failedSignIns = 0;
+      delete profile.lockedUntil;
+      return true;
+    },
+    async delete(username) {
+      if (!profiles.delete(username)) return false;
+      for (const key of [...usage.keys()]) if (key.startsWith(`${username}|`)) usage.delete(key);
+      return true;
+    },
+  };
+  return { store, profiles, usage };
+}

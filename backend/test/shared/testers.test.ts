@@ -1,0 +1,120 @@
+import { ConditionalCheckFailedException } from "@aws-sdk/client-dynamodb";
+import {
+  BatchWriteCommand,
+  DynamoDBDocumentClient,
+  PutCommand,
+  QueryCommand,
+  ScanCommand,
+  UpdateCommand,
+} from "@aws-sdk/lib-dynamodb";
+import { mockClient } from "aws-sdk-client-mock";
+import { beforeEach, describe, expect, test } from "vitest";
+import { dynamoTesterStore } from "../../src/shared/testers";
+
+const ddb = mockClient(DynamoDBDocumentClient);
+const store = () => dynamoTesterStore("engapp-testers", DynamoDBDocumentClient.from({} as never));
+const conditionFailed = () => new ConditionalCheckFailedException({ message: "failed", $metadata: {} });
+
+beforeEach(() => ddb.reset());
+
+describe("DynamoDB tester store", () => {
+  test("create writes the profile only if the username is new", async () => {
+    ddb.on(PutCommand).resolvesOnce({}).rejectsOnce(conditionFailed());
+    const now = new Date("2026-12-21T09:00:00Z");
+
+    expect(await store().create("lan", "scrypt$hash", now)).toBe(true);
+    expect(await store().create("lan", "scrypt$other", now)).toBe(false);
+
+    const input = ddb.commandCalls(PutCommand)[0]!.args[0].input;
+    expect(input).toMatchObject({
+      TableName: "engapp-testers",
+      ConditionExpression: "attribute_not_exists(pk)",
+      Item: {
+        pk: "TESTER#lan",
+        sk: "PROFILE",
+        username: "lan",
+        passwordHash: "scrypt$hash",
+        status: "active",
+        tokenVersion: 1,
+        failedSignIns: 0,
+        createdAt: "2026-12-21T09:00:00.000Z",
+      },
+    });
+  });
+
+  test("list returns profiles only, without hashes, across pages", async () => {
+    ddb
+      .on(ScanCommand)
+      .resolvesOnce({ Items: [{ username: "minh", status: "active", createdAt: "b" }], LastEvaluatedKey: { pk: "x" } })
+      .resolvesOnce({ Items: [{ username: "lan", status: "disabled", createdAt: "a" }] });
+
+    expect(await store().list()).toEqual([
+      { username: "lan", status: "disabled", createdAt: "a" },
+      { username: "minh", status: "active", createdAt: "b" },
+    ]);
+    const calls = ddb.commandCalls(ScanCommand);
+    expect(calls[0]!.args[0].input.FilterExpression).toBe("sk = :profile");
+    expect(calls[0]!.args[0].input.ProjectionExpression).not.toContain("passwordHash");
+    expect(calls[1]!.args[0].input.ExclusiveStartKey).toEqual({ pk: "x" });
+  });
+
+  test("set status updates an existing tester only", async () => {
+    ddb.on(UpdateCommand).resolves({});
+    expect(await store().setStatus("lan", "disabled")).toBe(true);
+    expect(ddb.commandCalls(UpdateCommand)[0]!.args[0].input).toMatchObject({
+      Key: { pk: "TESTER#lan", sk: "PROFILE" },
+      ConditionExpression: "attribute_exists(pk)",
+      ExpressionAttributeValues: { ":status": "disabled" },
+    });
+  });
+
+  test("reset stores the new hash, bumps tokenVersion and clears the lock", async () => {
+    ddb.on(UpdateCommand).resolves({});
+    expect(await store().resetPassword("lan", "scrypt$new")).toBe(true);
+    const input = ddb.commandCalls(UpdateCommand)[0]!.args[0].input;
+    expect(input.UpdateExpression).toContain("passwordHash = :hash");
+    expect(input.UpdateExpression).toContain("ADD tokenVersion :one");
+    expect(input.UpdateExpression).toContain("REMOVE lockedUntil");
+    expect(input.ExpressionAttributeValues).toMatchObject({ ":hash": "scrypt$new", ":one": 1, ":zero": 0 });
+    expect(input.ConditionExpression).toBe("attribute_exists(pk)");
+  });
+
+  test("delete removes the profile and every usage item", async () => {
+    const items = Array.from({ length: 30 }, (_, i) => ({ pk: "TESTER#lan", sk: i === 0 ? "PROFILE" : `DAY#${i}` }));
+    ddb
+      .on(QueryCommand)
+      .resolvesOnce({ Items: items.slice(0, 20), LastEvaluatedKey: { pk: "TESTER#lan", sk: "x" } })
+      .resolvesOnce({ Items: items.slice(20) });
+    ddb.on(BatchWriteCommand).resolves({});
+
+    expect(await store().delete("lan")).toBe(true);
+    const batches = ddb.commandCalls(BatchWriteCommand).map((c) => c.args[0].input.RequestItems!["engapp-testers"]!);
+    expect(batches.map((b) => b.length)).toEqual([25, 5]);
+    expect(batches.flat().map((r) => r.DeleteRequest!.Key)).toEqual(items);
+  });
+
+  test("delete retries items DynamoDB didn't process", async () => {
+    ddb.on(QueryCommand).resolves({ Items: [{ pk: "TESTER#lan", sk: "PROFILE" }] });
+    const key = { pk: "TESTER#lan", sk: "PROFILE" };
+    ddb
+      .on(BatchWriteCommand)
+      .resolvesOnce({ UnprocessedItems: { "engapp-testers": [{ DeleteRequest: { Key: key } }] } })
+      .resolvesOnce({});
+    expect(await store().delete("lan")).toBe(true);
+    expect(ddb.commandCalls(BatchWriteCommand)).toHaveLength(2);
+  });
+
+  test("status, reset and delete report a missing tester", async () => {
+    ddb.on(UpdateCommand).rejects(conditionFailed());
+    ddb.on(QueryCommand).resolves({ Items: [] });
+    expect(await store().setStatus("nobody", "active")).toBe(false);
+    expect(await store().resetPassword("nobody", "scrypt$x")).toBe(false);
+    expect(await store().delete("nobody")).toBe(false);
+    expect(ddb.commandCalls(BatchWriteCommand)).toHaveLength(0);
+  });
+
+  test("other DynamoDB errors are not hidden", async () => {
+    ddb.on(PutCommand).rejects(new Error("ProvisionedThroughputExceeded"));
+    await expect(store().create("lan", "h", new Date())).rejects.toThrow("ProvisionedThroughputExceeded");
+  });
+});

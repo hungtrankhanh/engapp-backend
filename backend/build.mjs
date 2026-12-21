@@ -15,6 +15,8 @@ await Promise.all(
       minify: true,
       sourcemap: false,
       legalComments: "none",
+      // The AWS SDK is CommonJS and calls require("node:https"); an ES module bundle needs a real require.
+      banner: { js: 'import { createRequire as __createRequire } from "node:module"; const require = __createRequire(import.meta.url);' },
       loader: { ".html": "text" },
       logLevel: "warning",
     }),

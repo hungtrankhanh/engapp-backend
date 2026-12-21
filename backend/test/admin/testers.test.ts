@@ -1,0 +1,160 @@
+import { describe, expect, test } from "vitest";
+import { cognitoVerify } from "../../src/admin/auth";
+import { createRoute } from "../../src/admin/routes";
+import { fromFunctionUrlEvent, serve } from "../../src/shared/http";
+import { checkPassword } from "../../src/shared/passwords";
+import { lambdaId, logSink, memoryTesterStore, urlEvent } from "../helpers";
+import { accessToken, config, jwks } from "./tokens";
+
+function setup() {
+  const memory = memoryTesterStore();
+  const sink = logSink();
+  const route = createRoute({ config: async () => config, verifier: (c) => cognitoVerify(c, jwks), testers: memory.store });
+  const token = accessToken();
+  const call = async (method: string, path: string, body?: unknown, auth = true) => {
+    const headers: Record<string, string> = auth ? { authorization: `Bearer ${token}` } : {};
+    const raw = body === undefined ? undefined : typeof body === "string" ? body : JSON.stringify(body);
+    const response = await serve("admin", route, { write: sink.write })(
+      fromFunctionUrlEvent(urlEvent(method, path, headers, raw), lambdaId),
+    );
+    return { status: response.status, body: response.body === "" ? undefined : JSON.parse(response.body), raw: response.body };
+  };
+  return { call, memory, logs: sink.lines, raw: sink.raw };
+}
+
+describe("admin tester routes", () => {
+  test("create returns the password once and the list shows the tester active", async () => {
+    const { call, memory } = setup();
+    const created = await call("POST", "/api/testers", { username: "lan" });
+
+    expect(created.status).toBe(201);
+    expect(created.body.username).toBe("lan");
+    expect(created.body.password).toMatch(/^[A-HJ-NP-Za-km-z2-9]{20}$/);
+    expect(await checkPassword(created.body.password, memory.profiles.get("lan")!.passwordHash)).toBe(true);
+
+    const list = await call("GET", "/api/testers");
+    expect(list.status).toBe(200);
+    expect(list.body.testers).toEqual([{ username: "lan", status: "active", createdAt: expect.any(String) }]);
+  });
+
+  test("creating an existing username answers 409 and changes nothing", async () => {
+    const { call, memory } = setup();
+    await call("POST", "/api/testers", { username: "lan" });
+    const before = { ...memory.profiles.get("lan")! };
+
+    const again = await call("POST", "/api/testers", { username: "lan" });
+    expect(again.status).toBe(409);
+    expect(again.body).toMatchObject({ error: "username_taken" });
+    expect(again.body.password).toBeUndefined();
+    expect(memory.profiles.get("lan")).toEqual(before);
+  });
+
+  test.each([
+    ["too short", { username: "ab" }],
+    ["too long", { username: "a".repeat(33) }],
+    ["capitals", { username: "Lan" }],
+    ["spaces", { username: "lan tran" }],
+    ["not a string", { username: 42 }],
+    ["missing", {}],
+    ["not JSON", "{username:"],
+    ["empty", undefined],
+  ])("an invalid username or body (%s) answers 400", async (_name, body) => {
+    const { call, memory } = setup();
+    const response = await call("POST", "/api/testers", body);
+    expect(response.status).toBe(400);
+    expect(response.body).toMatchObject({ error: "bad_request" });
+    expect(memory.profiles.size).toBe(0);
+  });
+
+  test("reset returns a new password; the old one no longer matches", async () => {
+    const { call, memory } = setup();
+    const created = await call("POST", "/api/testers", { username: "lan" });
+    const reset = await call("POST", "/api/testers/lan/reset-password");
+
+    expect(reset.status).toBe(200);
+    expect(reset.body.password).not.toBe(created.body.password);
+    const hash = memory.profiles.get("lan")!.passwordHash;
+    expect(await checkPassword(created.body.password, hash)).toBe(false);
+    expect(await checkPassword(reset.body.password, hash)).toBe(true);
+    expect(memory.profiles.get("lan")!.tokenVersion).toBe(2);
+  });
+
+  test("disable then enable shows the status each time", async () => {
+    const { call } = setup();
+    await call("POST", "/api/testers", { username: "lan" });
+
+    expect((await call("POST", "/api/testers/lan/disable")).body).toEqual({ username: "lan", status: "disabled" });
+    expect((await call("GET", "/api/testers")).body.testers[0].status).toBe("disabled");
+    expect((await call("POST", "/api/testers/lan/enable")).body).toEqual({ username: "lan", status: "active" });
+    expect((await call("GET", "/api/testers")).body.testers[0].status).toBe("active");
+  });
+
+  test("delete removes the tester and their usage; a missing tester answers 404", async () => {
+    const { call, memory } = setup();
+    await call("POST", "/api/testers", { username: "lan" });
+    memory.usage.set("lan|DAY#2026-12-21", 3);
+
+    expect((await call("DELETE", "/api/testers/lan")).status).toBe(200);
+    expect(memory.profiles.has("lan")).toBe(false);
+    expect(memory.usage.size).toBe(0);
+    expect((await call("DELETE", "/api/testers/lan")).status).toBe(404);
+  });
+
+  test.each([
+    ["POST", "/api/testers/nobody/disable"],
+    ["POST", "/api/testers/nobody/enable"],
+    ["POST", "/api/testers/nobody/reset-password"],
+    ["DELETE", "/api/testers/nobody"],
+    ["POST", "/api/testers/NOT%20VALID/disable"],
+    ["POST", "/api/testers/lan/explode"],
+    ["PUT", "/api/testers"],
+    ["GET", "/api/testers/lan/disable"],
+  ])("%s %s answers 404", async (method, path) => {
+    const { call } = setup();
+    expect((await call(method, path)).status).toBe(404);
+  });
+
+  test("no response or log line contains a hash or a plain password except the one-time reply", async () => {
+    const { call, memory, raw } = setup();
+    const created = await call("POST", "/api/testers", { username: "lan" });
+    const reset = await call("POST", "/api/testers/lan/reset-password");
+    const list = await call("GET", "/api/testers");
+    const hash = memory.profiles.get("lan")!.passwordHash;
+
+    expect(list.raw).not.toContain("scrypt$");
+    expect(list.raw).not.toContain(created.body.password);
+    expect(list.raw).not.toContain(reset.body.password);
+    expect(reset.raw).not.toContain(created.body.password);
+    for (const line of raw) {
+      expect(line).not.toContain(hash);
+      expect(line).not.toContain(created.body.password);
+      expect(line).not.toContain(reset.body.password);
+    }
+  });
+
+  test("each action writes its audit line with the admin and the tester", async () => {
+    const { call, logs } = setup();
+    await call("POST", "/api/testers", { username: "lan" });
+    await call("POST", "/api/testers/lan/disable");
+    await call("POST", "/api/testers/lan/enable");
+    await call("POST", "/api/testers/lan/reset-password");
+    await call("DELETE", "/api/testers/lan");
+
+    const audit = logs.filter((l) => String(l["event"]).startsWith("admin.") && l["event"] !== "admin.denied");
+    expect(audit.map((l) => l["event"])).toEqual([
+      "admin.tester_created",
+      "admin.tester_disabled",
+      "admin.tester_enabled",
+      "admin.password_reset",
+      "admin.tester_deleted",
+    ]);
+    for (const line of audit) expect(line).toMatchObject({ level: "INFO", admin: "owner@example.com", target: "lan" });
+  });
+
+  test("the tester routes need a signed-in admin", async () => {
+    const { call, memory } = setup();
+    expect((await call("POST", "/api/testers", { username: "lan" }, false)).status).toBe(401);
+    expect((await call("GET", "/api/testers", undefined, false)).status).toBe(401);
+    expect(memory.profiles.size).toBe(0);
+  });
+});

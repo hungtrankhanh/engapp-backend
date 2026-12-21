@@ -146,7 +146,7 @@ resource "aws_iam_role_policy" "apply_deny_secrets" {
   policy = local.deny_secrets
 }
 
-# Later stories add DynamoDB and key-parameter statements here.
+# Later stories add key-parameter statements here.
 resource "aws_iam_role_policy" "apply" {
   name = "manage-engapp"
   role = aws_iam_role.apply.id
@@ -199,6 +199,12 @@ resource "aws_iam_role_policy" "apply" {
           "arn:aws:logs:${local.region}:${local.account}:log-group:/aws/lambda/engapp-*",
           "arn:aws:logs:${local.region}:${local.account}:log-group:/aws/lambda/engapp-*:*",
         ]
+      },
+      {
+        Sid      = "Tables"
+        Effect   = "Allow"
+        Action   = "dynamodb:*"
+        Resource = "arn:aws:dynamodb:${local.region}:${local.account}:table/engapp-*"
       },
       {
         Sid       = "Cognito" # user pools have generated IDs; this account and region only

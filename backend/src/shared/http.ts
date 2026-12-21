@@ -46,6 +46,16 @@ export function fromFunctionUrlEvent(event: FunctionUrlEvent, lambdaRequestId: s
   };
 }
 
+/** The request's JSON body, or undefined when it is missing or not JSON. */
+export function jsonBody(request: HttpRequest): unknown {
+  if (request.body === undefined || request.body === "") return undefined;
+  try {
+    return JSON.parse(request.body) as unknown;
+  } catch {
+    return undefined;
+  }
+}
+
 export function text(status: number, body: string): HttpResponse {
   return { status, headers: { "content-type": "text/plain; charset=utf-8" }, body };
 }

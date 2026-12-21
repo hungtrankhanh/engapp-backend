@@ -70,6 +70,20 @@ run "apply_role_may_manage_cognito_and_only_admin_parameters" {
   }
 }
 
+run "apply_role_may_manage_only_engapp_tables" {
+  command = apply
+
+  assert {
+    condition = alltrue([for s in jsondecode(aws_iam_role_policy.apply.policy).Statement :
+    alltrue([for r in flatten([s.Resource]) : !strcontains(r, ":table/") || strcontains(r, ":table/engapp-")])])
+    error_message = "Only engapp-* tables"
+  }
+  assert {
+    condition     = contains([for s in jsondecode(aws_iam_role_policy.apply.policy).Statement : s.Sid], "Tables")
+    error_message = "The apply role must be able to manage the testers table"
+  }
+}
+
 run "state_bucket_is_private_versioned_encrypted_and_tls_only" {
   command = apply
 

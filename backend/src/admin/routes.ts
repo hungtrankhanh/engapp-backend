@@ -1,12 +1,15 @@
 // The admin Lambda's routes: the page, and the API behind a Cognito sign-in.
-// BE-03 adds the tester routes and BE-04 the key routes.
+// BE-04 adds the key routes.
 import { randomBytes } from "node:crypto";
 import { json, type HttpResponse, type Route } from "../shared/http";
 import { checkAdmin, cognitoVerify, type AdminConfig, type Verify } from "./auth";
 import page from "./page.html";
+import type { TesterStore } from "../shared/testers";
+import { testerRoutes } from "./testers";
 
 export interface AdminDeps {
   config: () => Promise<AdminConfig>;
+  testers: TesterStore;
   verifier?: (config: AdminConfig) => Verify;
   nonce?: () => string;
 }
@@ -49,9 +52,11 @@ function renderPage(config: AdminConfig, nonce: string): HttpResponse {
 
 export function createRoute({
   config,
+  testers,
   verifier = reusedVerifier(),
   nonce = () => randomBytes(16).toString("base64"),
 }: AdminDeps): Route {
+  const testerRoute = testerRoutes(testers);
   return async (request, log) => {
     const notFound = () => json(404, { error: "not_found", requestId: request.requestId });
 
@@ -64,6 +69,6 @@ export function createRoute({
       return json(401, { error: "unauthorized", requestId: request.requestId });
     }
     if (request.method === "GET" && request.path === "/api/me") return json(200, { email: admin.email });
-    return notFound();
+    return (await testerRoute(request, log, admin.email)) ?? notFound();
   };
 }

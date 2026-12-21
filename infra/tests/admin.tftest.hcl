@@ -15,6 +15,9 @@ mock_provider "aws" {
   mock_resource "aws_ssm_parameter" {
     defaults = { arn = "arn:aws:ssm:ap-southeast-1:123456789012:parameter/engapp/admin/config" }
   }
+  mock_resource "aws_dynamodb_table" {
+    defaults = { arn = "arn:aws:dynamodb:ap-southeast-1:123456789012:table/engapp-testers" }
+  }
   mock_resource "aws_cognito_user_pool" {
     defaults = { id = "ap-southeast-1_TestPool1", arn = "arn:aws:cognito-idp:ap-southeast-1:123456789012:userpool/ap-southeast-1_TestPool1" }
   }
@@ -124,6 +127,41 @@ run "admin_logs_are_in_the_saved_queries" {
   assert {
     condition     = alltrue([for q in aws_cloudwatch_query_definition.this : contains(q.log_group_names, "/aws/lambda/engapp-admin")])
     error_message = "Every saved query must also search the admin logs"
+  }
+}
+
+run "testers_table_is_on_demand_with_ttl_recovery_and_deletion_protection" {
+  command = apply
+
+  assert {
+    condition     = aws_dynamodb_table.testers.name == "engapp-testers" && aws_dynamodb_table.testers.billing_mode == "PAY_PER_REQUEST"
+    error_message = "engapp-testers, on-demand"
+  }
+  assert {
+    condition     = aws_dynamodb_table.testers.hash_key == "pk" && aws_dynamodb_table.testers.range_key == "sk"
+    error_message = "Keys pk and sk (docs/ARCHITECTURE.md §5)"
+  }
+  assert {
+    condition     = aws_dynamodb_table.testers.ttl[0].enabled && aws_dynamodb_table.testers.ttl[0].attribute_name == "expiresAt"
+    error_message = "Usage items expire by TTL on expiresAt"
+  }
+  assert {
+    condition     = aws_dynamodb_table.testers.point_in_time_recovery[0].enabled && aws_dynamodb_table.testers.deletion_protection_enabled
+    error_message = "Point-in-time recovery and deletion protection"
+  }
+}
+
+run "admin_lambda_may_use_only_the_testers_table" {
+  command = apply
+
+  assert {
+    condition     = jsondecode(aws_iam_role_policy.admin_testers.policy).Statement[0].Resource == "arn:aws:dynamodb:ap-southeast-1:123456789012:table/engapp-testers"
+    error_message = "Only the testers table"
+  }
+  assert {
+    condition = alltrue([for action in jsondecode(aws_iam_role_policy.admin_testers.policy).Statement[0].Action :
+    contains(["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem", "dynamodb:DeleteItem", "dynamodb:Query", "dynamodb:Scan", "dynamodb:BatchWriteItem"], action)])
+    error_message = "Item reads and writes only, no table changes"
   }
 }
 

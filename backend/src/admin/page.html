@@ -19,6 +19,14 @@
   .muted { color: var(--muted); }
   .account { display: flex; align-items: center; gap: 0.75rem; }
   #message { color: #b91c1c; min-height: 1.5em; }
+  form.inline { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; margin: 1rem 0; }
+  input { font: inherit; padding: 0.5rem 0.75rem; min-height: 44px; border: 1px solid var(--line); border-radius: 8px; }
+  table { width: 100%; border-collapse: collapse; margin-top: 0.5rem; }
+  th, td { text-align: left; padding: 0.5rem; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  td.actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+  .status-disabled { color: #b91c1c; }
+  .secret { border: 2px solid var(--accent); border-radius: 8px; padding: 0.75rem 1rem; margin: 1rem 0; }
+  .secret code { font-size: 1.125rem; user-select: all; }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -40,6 +48,17 @@
 
   <section id="signed-in" hidden>
     <h2>Testers</h2>
+    <form class="inline" id="create-form">
+      <label for="new-username">Username</label>
+      <input id="new-username" name="username" required minlength="3" maxlength="32" pattern="[a-z0-9_\-]{3,32}"
+             autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="for example lan">
+      <button type="submit">Create tester</button>
+    </form>
+    <div class="secret" id="secret" hidden>
+      <p>Password for <strong id="secret-user"></strong>, shown only now. Send it to the tester:</p>
+      <p><code id="secret-password"></code> <button type="button" class="secondary" id="copy">Copy</button>
+         <button type="button" class="secondary" id="secret-done">Done</button></p>
+    </div>
     <div id="testers"><p class="muted">No testers yet.</p></div>
   </section>
 </main>
@@ -114,10 +133,109 @@ async function api(path, options = {}) {
     throw new Error("You were signed out. Sign in again.");
   }
   if (!response.ok) {
-    throw new Error("Something went wrong (" + response.status + "). Request ID: " + response.headers.get("x-request-id"));
+    const reply = await response.json().catch(() => ({}));
+    const detail = reply.reason || "Something went wrong (" + response.status + ")";
+    throw new Error(detail + ". Request ID: " + response.headers.get("x-request-id"));
   }
   return response.json();
 }
+
+// --- Testers ---------------------------------------------------------------------------------------
+
+function showSecret(username, password) {
+  $("secret-user").textContent = username;
+  $("secret-password").textContent = password;
+  $("secret").hidden = false;
+}
+
+function cell(text, className) {
+  const td = document.createElement("td");
+  td.textContent = text;
+  if (className) td.className = className;
+  return td;
+}
+
+function action(label, onClick, secondary = true) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.textContent = label;
+  if (secondary) button.className = "secondary";
+  button.addEventListener("click", () => onClick().catch((error) => { $("message").textContent = error.message; }));
+  return button;
+}
+
+const when = (iso) => (iso ? new Date(iso).toLocaleString() : "never");
+const post = (path) => api(path, { method: "POST" });
+
+async function loadTesters() {
+  const { testers } = await api("/api/testers");
+  const box = $("testers");
+  box.replaceChildren();
+  if (testers.length === 0) {
+    const empty = document.createElement("p");
+    empty.className = "muted";
+    empty.textContent = "No testers yet.";
+    box.append(empty);
+    return;
+  }
+  const table = document.createElement("table");
+  const head = table.createTHead().insertRow();
+  for (const title of ["Tester", "Status", "Created", "Last used", ""]) {
+    const th = document.createElement("th");
+    th.textContent = title;
+    head.append(th);
+  }
+  const body = table.createTBody();
+  for (const tester of testers) {
+    const row = body.insertRow();
+    const name = tester.username;
+    row.append(cell(name), cell(tester.status, "status-" + tester.status), cell(when(tester.createdAt)), cell(when(tester.lastUsedAt)));
+    const actions = cell("", "actions");
+    const enabled = tester.status === "active";
+    actions.append(
+      action(enabled ? "Disable" : "Enable", async () => {
+        await post("/api/testers/" + name + (enabled ? "/disable" : "/enable"));
+        await loadTesters();
+      }),
+      action("Reset password", async () => {
+        if (!confirm("Make a new password for " + name + "? The old one stops working at once.")) return;
+        const reply = await post("/api/testers/" + name + "/reset-password");
+        showSecret(reply.username, reply.password);
+      }),
+      action("Delete", async () => {
+        if (!confirm("Delete " + name + " and their usage? This can't be undone.")) return;
+        await api("/api/testers/" + name, { method: "DELETE" });
+        await loadTesters();
+      }),
+    );
+    actions.setAttribute("aria-label", "Actions for " + name);
+    row.append(actions);
+  }
+  box.append(table);
+}
+
+$("create-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const input = $("new-username");
+  api("/api/testers", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ username: input.value.trim() }),
+  })
+    .then(async (reply) => {
+      input.value = "";
+      $("message").textContent = "";
+      showSecret(reply.username, reply.password);
+      await loadTesters();
+    })
+    .catch((error) => { $("message").textContent = error.message; });
+});
+
+$("copy").addEventListener("click", () => navigator.clipboard.writeText($("secret-password").textContent));
+$("secret-done").addEventListener("click", () => {
+  $("secret").hidden = true;
+  $("secret-password").textContent = "";
+});
 
 function signOut() {
   store.clear();
@@ -135,6 +253,7 @@ async function start() {
     if (!store.getItem("accessToken")) return show("out");
     const me = await api("/api/me");
     show("in", me.email);
+    await loadTesters();
   } catch (error) {
     show("out");
     $("message").textContent = error.message;
