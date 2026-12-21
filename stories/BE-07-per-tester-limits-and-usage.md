@@ -7,7 +7,7 @@
 | Estimate | 1 day |
 | Depends on | [BE-03](BE-03-admin-create-and-manage-testers.md), [BE-06](BE-06-ai-proxy-forward-gemini-claude-openai-with-streaming.md) |
 | Unblocks | BE-10, app BE-09 |
-| Status | To do |
+| Status | Planned |
 
 ## User story
 

@@ -4,7 +4,7 @@ Every story in build order. Update a row whenever its plan changes status (rules
 
 | Stories | Done | In progress | Not started |
 | --- | --- | --- | --- |
-| 8 | 0 | 6 | 2 |
+| 8 | 0 | 7 | 1 |
 
 | # | Story | Title | Est. | Plan | Status | Planned | Done | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -14,5 +14,5 @@ Every story in build order. Update a row whenever its plan changes status (rules
 | 4 | [BE-04](../stories/BE-04-admin-set-the-ai-keys.md) | Admin: set the AI keys | 1 | [plan](BE-04-plan.md) | Green | 2026-12-21 | | Done after the first deploy |
 | 5 | [BE-05](../stories/BE-05-tester-sign-in-and-tokens.md) | Tester sign-in and tokens | 2 | [plan](BE-05-plan.md) | Green | 2026-12-21 | | Done after the first deploy |
 | 6 | [BE-06](../stories/BE-06-ai-proxy-forward-gemini-claude-openai-with-streaming.md) | AI proxy: forward Gemini, Claude and OpenAI calls with streaming | 3 | [plan](BE-06-plan.md) | Green | 2026-12-21 | | Done after the first deploy |
-| 7 | [BE-07](../stories/BE-07-per-tester-limits-and-usage.md) | Per-tester limits and usage | 1 | | Not started | | | |
+| 7 | [BE-07](../stories/BE-07-per-tester-limits-and-usage.md) | Per-tester limits and usage | 1 | [plan](BE-07-plan.md) | Planned | 2026-12-21 | | |
 | 8 | [BE-10](../stories/BE-10-go-live-with-testers.md) | Go live with testers | 1 | | Not started | | | |
