@@ -165,6 +165,26 @@ run "admin_lambda_may_use_only_the_testers_table" {
   }
 }
 
+run "admin_lambda_may_write_key_parameters_but_never_read_them" {
+  command = apply
+
+  assert {
+    condition = anytrue([for s in jsondecode(aws_iam_role_policy.admin_keys.policy).Statement :
+    s.Effect == "Allow" && s.Action == "ssm:PutParameter" && s.Resource == "arn:aws:ssm:ap-southeast-1:123456789012:parameter/engapp/keys/*"])
+    error_message = "The admin Lambda may write /engapp/keys/*"
+  }
+  assert {
+    condition = anytrue([for s in jsondecode(aws_iam_role_policy.admin_keys.policy).Statement :
+    s.Effect == "Deny" && contains(s.Action, "ssm:GetParameter") && s.Resource == "arn:aws:ssm:ap-southeast-1:123456789012:parameter/engapp/keys/*"])
+    error_message = "The admin Lambda must be denied reading the keys"
+  }
+  assert {
+    condition = anytrue([for s in jsondecode(aws_iam_role_policy.admin_keys.policy).Statement :
+    s.Effect == "Allow" && s.Action == "ssm:DescribeParameters"])
+    error_message = "The admin Lambda may list key metadata"
+  }
+}
+
 run "admin_email_must_be_an_email" {
   command = plan
   variables { admin_email = "<your email>" }

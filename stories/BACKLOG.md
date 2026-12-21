@@ -11,7 +11,7 @@ Two more stories change the iPhone app and live in the EngApp repository: **BE-0
 | 1 | [BE-01](BE-01-terraform-foundation-and-deploy-pipeline.md) | Terraform foundation and deploy pipeline | 2 | None | Green |
 | 2 | [BE-02](BE-02-admin-sign-in-with-cognito-and-admin-page-shell.md) | Admin sign-in with Cognito and the admin page shell | 2 | BE-01 | Green |
 | 3 | [BE-03](BE-03-admin-create-and-manage-testers.md) | Admin: create and manage testers | 2 | BE-02 | Green |
-| 4 | [BE-04](BE-04-admin-set-the-ai-keys.md) | Admin: set the AI keys | 1 | BE-02 | Planned |
+| 4 | [BE-04](BE-04-admin-set-the-ai-keys.md) | Admin: set the AI keys | 1 | BE-02 | Green |
 | 5 | [BE-05](BE-05-tester-sign-in-and-tokens.md) | Tester sign-in and tokens | 2 | BE-01, BE-03 | To do |
 | 6 | [BE-06](BE-06-ai-proxy-forward-gemini-claude-openai-with-streaming.md) | AI proxy: forward Gemini, Claude and OpenAI calls with streaming | 3 | BE-04, BE-05 | To do |
 | 7 | [BE-07](BE-07-per-tester-limits-and-usage.md) | Per-tester limits and usage | 1 | BE-03, BE-06 | To do |

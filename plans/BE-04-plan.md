@@ -1,7 +1,7 @@
 # BE-04 Admin: set the AI keys: implementation plan
 
 - **Story:** [BE-04](../stories/BE-04-admin-set-the-ai-keys.md)
-- **Status:** Planned <!-- Planned → Red → Green → Done (or Blocked) -->
+- **Status:** Green <!-- Planned → Red → Green → Done (or Blocked) -->
 - **Branch:** `main` (local commits; the owner pushes)
 - **Planned:** 2026-12-21 · **Done:** —
 
@@ -46,22 +46,38 @@
 
 ## 2. Red (tests written, seen failing)
 
-- Date: —
+- Date: 2026-12-21
+- Command: `cd backend && npm test`; `cd infra && terraform test`
+- Failing tests (and why): 16 failed with `not implemented` (typed stubs): every key route and key store test except 8 guards that held already because no key route existed (`the key never appears in a response or a log line`, the six `… answers 404 and stores nothing` cases, `the key routes need a signed-in admin`); the bundle-load test failed too, because the admin entry point called the throwing stub. Terraform `admin_lambda_may_write_key_parameters_but_never_read_them` failed on the missing policy.
 
 ## 3. Green (implementation, all tests passing)
 
-- Date: —
+- Date: 2026-12-21
+- Result: backend 116 passed, 0 failed (12 files); `tsc` clean. Terraform: `fmt -check` clean, `validate` passes, `terraform test` 18 passed (`infra`), 7 passed (`infra/bootstrap`). Secret scan of every file: none.
+- Browser check (headless Chrome, real routes and page): three providers listed as not set; key fields are password fields; a short key shows "Paste the whole key…"; Save marks Gemini as set and clears the field; the key appears nowhere on the page. The BE-03 tester run passes again. No script errors, no CSP violations.
+- Refactor done: `createRoute` now tries a list of admin routes (testers, keys) instead of one, so the next routes (BE-07 limits) add one entry.
 
 ## 4. What actually changed
 
 | File | Planned? | Note |
 | --- | --- | --- |
+| `backend/src/shared/providers.ts` | yes | |
+| `backend/src/admin/keys.ts`, `routes.ts`, `handler.ts`, `page.html` | yes | |
+| `backend/test/helpers.ts`, `test/admin/keys.test.ts`, `test/admin/keystore.test.ts` | yes | |
+| `backend/test/admin/routes.test.ts`, `test/admin/testers.test.ts` | no | Pass the new required `keys` store |
+| `infra/admin.tf`, `tests/admin.tftest.hcl` | yes | |
+| `docs/` | no change | The flow matches SEQUENCES.md §6 and the IAM table already |
 
 ## 5. Acceptance criteria
 
 | # | Criterion (short) | Proven by |
 | --- | --- | --- |
+| 1 | Saved Gemini key held encrypted; page shows "set" | tests `saving a Gemini key stores it and the list shows it set with the time`, `save writes a SecureString with overwrite at /engapp/keys/<provider>`, `status reads metadata only…`; browser check |
+| 2 | No response, log or state holds a key | tests `the key never appears in a response or a log line`, `a Parameter Store failure answers 500 and the key stays out of the log`; Terraform never manages `/engapp/keys/*` (BE-01) and `admin_lambda_may_write_key_parameters_but_never_read_them` |
+| 3 | Empty or short key refused with a clear message | test `a bad key (…) answers 400 with a clear reason` (9 cases); browser check |
+| 4 | Unknown provider: 404 | test `… answers 404 and stores nothing` (6 cases) |
+| 5 | `admin.key_saved` with admin and provider, never the key | tests `saving writes an admin.key_saved line with the admin and the provider`, `the key never appears…` |
 
 ## 6. Notes for later stories
 
-—
+- **BE-06:** read keys with `cachedParameter(keyParameter(provider))`; a missing parameter (`ParameterNotFound`) means "no key saved" → 503. The proxy role needs `ssm:GetParameter` on `/engapp/keys/*` (decryption uses the AWS-managed `aws/ssm` key; no KMS policy needed).

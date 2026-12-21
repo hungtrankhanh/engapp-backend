@@ -60,6 +60,10 @@
          <button type="button" class="secondary" id="secret-done">Done</button></p>
     </div>
     <div id="testers"><p class="muted">No testers yet.</p></div>
+
+    <h2>AI keys</h2>
+    <p class="muted">Saved encrypted in AWS and never shown again. Testers use them through the server; they never see them.</p>
+    <table id="keys"><tbody></tbody></table>
   </section>
 </main>
 
@@ -237,6 +241,48 @@ $("secret-done").addEventListener("click", () => {
   $("secret-password").textContent = "";
 });
 
+// --- AI keys ---------------------------------------------------------------------------------------
+
+const providerNames = { gemini: "Gemini", claude: "Claude", openai: "OpenAI" };
+
+async function loadKeys() {
+  const { keys } = await api("/api/keys");
+  const body = $("keys").tBodies[0];
+  body.replaceChildren();
+  for (const { provider, set, updatedAt } of keys) {
+    const row = body.insertRow();
+    row.append(cell(providerNames[provider] || provider), cell(set ? "Set, changed " + when(updatedAt) : "Not set", set ? "" : "muted"));
+    const form = document.createElement("form");
+    form.className = "inline";
+    const input = document.createElement("input");
+    input.type = "password";
+    input.autocomplete = "off";
+    input.placeholder = set ? "Paste a new key to replace it" : "Paste the key";
+    input.setAttribute("aria-label", (providerNames[provider] || provider) + " key");
+    const save = document.createElement("button");
+    save.type = "submit";
+    save.textContent = "Save";
+    form.append(input, save);
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      api("/api/keys/" + provider, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ key: input.value }),
+      })
+        .then(() => {
+          input.value = "";
+          $("message").textContent = "";
+          return loadKeys();
+        })
+        .catch((error) => { $("message").textContent = error.message; });
+    });
+    const td = document.createElement("td");
+    td.append(form);
+    row.append(td);
+  }
+}
+
 function signOut() {
   store.clear();
   location.assign(config.domain + "/logout?" + new URLSearchParams({ client_id: config.clientId, logout_uri: redirectUri }));
@@ -253,7 +299,7 @@ async function start() {
     if (!store.getItem("accessToken")) return show("out");
     const me = await api("/api/me");
     show("in", me.email);
-    await loadTesters();
+    await Promise.all([loadTesters(), loadKeys()]);
   } catch (error) {
     show("out");
     $("message").textContent = error.message;

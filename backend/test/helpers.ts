@@ -82,3 +82,23 @@ export function memoryTesterStore() {
   };
   return { store, profiles, usage };
 }
+
+/** An in-memory KeyStore, for route tests. */
+import type { KeyStore } from "../src/admin/keys";
+import { providers, type Provider } from "../src/shared/providers";
+
+export function memoryKeyStore(now = () => new Date("2026-12-21T09:00:00Z")) {
+  const saved = new Map<Provider, { key: string; updatedAt: string }>();
+  const store: KeyStore = {
+    async save(provider, key) {
+      saved.set(provider, { key, updatedAt: now().toISOString() });
+    },
+    async status() {
+      return providers.map((provider) => {
+        const entry = saved.get(provider);
+        return entry === undefined ? { provider, set: false } : { provider, set: true, updatedAt: entry.updatedAt };
+      });
+    },
+  };
+  return { store, saved };
+}

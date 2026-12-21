@@ -3,13 +3,13 @@ import { cognitoVerify } from "../../src/admin/auth";
 import { createRoute } from "../../src/admin/routes";
 import { fromFunctionUrlEvent, serve } from "../../src/shared/http";
 import { checkPassword } from "../../src/shared/passwords";
-import { lambdaId, logSink, memoryTesterStore, urlEvent } from "../helpers";
+import { lambdaId, logSink, memoryKeyStore, memoryTesterStore, urlEvent } from "../helpers";
 import { accessToken, config, jwks } from "./tokens";
 
 function setup() {
   const memory = memoryTesterStore();
   const sink = logSink();
-  const route = createRoute({ config: async () => config, verifier: (c) => cognitoVerify(c, jwks), testers: memory.store });
+  const route = createRoute({ config: async () => config, verifier: (c) => cognitoVerify(c, jwks), testers: memory.store, keys: memoryKeyStore().store });
   const token = accessToken();
   const call = async (method: string, path: string, body?: unknown, auth = true) => {
     const headers: Record<string, string> = auth ? { authorization: `Bearer ${token}` } : {};

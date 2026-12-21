@@ -143,3 +143,29 @@ resource "aws_iam_role_policy" "admin_testers" {
     }]
   })
 }
+
+# The AI keys: the admin Lambda writes them and lists their metadata, and may never read a value.
+resource "aws_iam_role_policy" "admin_keys" {
+  name = "write-ai-keys"
+  role = module.admin.role_name
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect   = "Allow"
+        Action   = "ssm:PutParameter"
+        Resource = "arn:aws:ssm:${var.aws_region}:${var.aws_account_id}:parameter/engapp/keys/*"
+      },
+      {
+        Effect   = "Allow"
+        Action   = "ssm:DescribeParameters" # no resource-level permissions; returns names and dates only
+        Resource = "*"
+      },
+      {
+        Effect   = "Deny"
+        Action   = ["ssm:GetParameter", "ssm:GetParameters", "ssm:GetParametersByPath", "ssm:GetParameterHistory"]
+        Resource = "arn:aws:ssm:${var.aws_region}:${var.aws_account_id}:parameter/engapp/keys/*"
+      },
+    ]
+  })
+}
