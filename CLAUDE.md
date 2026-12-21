@@ -36,7 +36,7 @@ A criterion that needs the real AWS account is a recorded manual check; until th
 
 ## Security rules
 
-- Secrets (AI keys, the token-signing key, passwords, tokens) never go in this repository, Terraform state, logs, test fixtures or a response. AI keys live only in Parameter Store; Terraform never manages their parameters (the admin Lambda creates them), and the signing key uses write-only arguments.
+- Secrets (AI keys, the token-signing key, passwords, tokens) never go in this repository, Terraform state, logs, test fixtures or a response. AI keys live only in Parameter Store; Terraform never manages their parameters (the admin Lambda creates them), and the `ai-proxy` creates the token-signing key on first use.
 - Log only through `backend/src/shared/log.ts`: structured JSON, one `requestId` per request (returned as `x-request-id`), only the allowlisted fields and the events in `docs/LOGGING.md`. Every new path or failure gets an event with a `reason` code; every admin change gets an audit event. Never log bodies, passwords, hashes, tokens, keys or the `Authorization` header.
 - Tester passwords: scrypt hashes, constant-time comparison, the same error for a wrong username and a wrong password.
 - Every admin `/api` call verifies the Cognito access token; every proxy `/ai` call verifies the tester token, the tester's status and `tokenVersion`.

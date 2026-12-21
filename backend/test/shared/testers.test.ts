@@ -2,6 +2,7 @@ import { ConditionalCheckFailedException } from "@aws-sdk/client-dynamodb";
 import {
   BatchWriteCommand,
   DynamoDBDocumentClient,
+  GetCommand,
   PutCommand,
   QueryCommand,
   ScanCommand,
@@ -111,6 +112,36 @@ describe("DynamoDB tester store", () => {
     expect(await store().resetPassword("nobody", "scrypt$x")).toBe(false);
     expect(await store().delete("nobody")).toBe(false);
     expect(ddb.commandCalls(BatchWriteCommand)).toHaveLength(0);
+  });
+
+  test("get reads the profile with a consistent read, or nothing", async () => {
+    ddb.on(GetCommand).resolvesOnce({ Item: { pk: "TESTER#lan", sk: "PROFILE", username: "lan", status: "active" } }).resolvesOnce({});
+
+    expect(await store().get("lan")).toMatchObject({ username: "lan", status: "active" });
+    expect(await store().get("nobody")).toBeUndefined();
+    expect(ddb.commandCalls(GetCommand)[0]!.args[0].input).toEqual({
+      TableName: "engapp-testers",
+      Key: { pk: "TESTER#lan", sk: "PROFILE" },
+      ConsistentRead: true,
+    });
+  });
+
+  test("saveSignIn stores failures and the lock, or clears the lock", async () => {
+    ddb.on(UpdateCommand).resolves({});
+    expect(await store().saveSignIn("lan", 0, new Date("2026-12-21T09:15:00Z"))).toBe(true);
+    expect(await store().saveSignIn("lan", 2)).toBe(true);
+
+    const [lock, count] = ddb.commandCalls(UpdateCommand).map((c) => c.args[0].input);
+    expect(lock).toMatchObject({
+      Key: { pk: "TESTER#lan", sk: "PROFILE" },
+      UpdateExpression: "SET failedSignIns = :failures, lockedUntil = :until",
+      ExpressionAttributeValues: { ":failures": 0, ":until": "2026-12-21T09:15:00.000Z" },
+      ConditionExpression: "attribute_exists(pk)",
+    });
+    expect(count).toMatchObject({
+      UpdateExpression: "SET failedSignIns = :failures REMOVE lockedUntil",
+      ExpressionAttributeValues: { ":failures": 2 },
+    });
   });
 
   test("other DynamoDB errors are not hidden", async () => {

@@ -1,7 +1,7 @@
-import { GetParameterCommand, SSMClient } from "@aws-sdk/client-ssm";
+import { GetParameterCommand, ParameterAlreadyExists, ParameterNotFound, PutParameterCommand, SSMClient } from "@aws-sdk/client-ssm";
 import { mockClient } from "aws-sdk-client-mock";
-import { expect, test, vi } from "vitest";
-import { cachedParameter, ssmReader } from "../../src/shared/params";
+import { describe, expect, test, vi } from "vitest";
+import { cachedParameter, createIfMissing, ssmReader } from "../../src/shared/params";
 
 test("ssmReader asks Parameter Store for the decrypted value", async () => {
   const ssm = mockClient(SSMClient);
@@ -46,4 +46,47 @@ test("a failed read is not cached", async () => {
 
   await expect(get()).rejects.toThrow("throttled");
   expect(await get()).toBe("value");
+});
+
+describe("createIfMissing", () => {
+  const notFound = () => new ParameterNotFound({ message: "missing", $metadata: {} });
+  const exists = () => new ParameterAlreadyExists({ message: "exists", $metadata: {} });
+
+  test("reads the parameter when it exists, and never writes", async () => {
+    const ssm = mockClient(SSMClient);
+    ssm.on(GetParameterCommand).resolves({ Parameter: { Value: "kept" } });
+    const make = vi.fn(() => "new");
+
+    expect(await createIfMissing(make, new SSMClient({}))("/engapp/token-signing-key")).toBe("kept");
+    expect(make).not.toHaveBeenCalled();
+    expect(ssm.commandCalls(PutParameterCommand)).toHaveLength(0);
+  });
+
+  test("creates the parameter only when it is missing, without overwrite", async () => {
+    const ssm = mockClient(SSMClient);
+    ssm.on(GetParameterCommand).rejects(notFound());
+    ssm.on(PutParameterCommand).resolves({});
+
+    expect(await createIfMissing(() => "new", new SSMClient({}))("/engapp/token-signing-key")).toBe("new");
+    expect(ssm.commandCalls(PutParameterCommand)[0]!.args[0].input).toEqual({
+      Name: "/engapp/token-signing-key",
+      Value: "new",
+      Type: "SecureString",
+      Overwrite: false,
+      Tier: "Standard",
+    });
+  });
+
+  test("reads the other's value when two starts race", async () => {
+    const ssm = mockClient(SSMClient);
+    ssm.on(GetParameterCommand).rejectsOnce(notFound()).resolves({ Parameter: { Value: "theirs" } });
+    ssm.on(PutParameterCommand).rejects(exists());
+
+    expect(await createIfMissing(() => "mine", new SSMClient({}))("/engapp/token-signing-key")).toBe("theirs");
+  });
+
+  test("other errors are not swallowed", async () => {
+    mockClient(SSMClient).on(GetParameterCommand).rejects(new Error("AccessDenied"));
+    await expect(createIfMissing(() => "x", new SSMClient({}))("/engapp/token-signing-key")).rejects.toThrow("AccessDenied");
+  });
 });

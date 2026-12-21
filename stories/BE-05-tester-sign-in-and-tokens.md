@@ -7,7 +7,7 @@
 | Estimate | 2 days |
 | Depends on | [BE-01](BE-01-terraform-foundation-and-deploy-pipeline.md), [BE-03](BE-03-admin-create-and-manage-testers.md) |
 | Unblocks | BE-06, app BE-08 |
-| Status | Planned |
+| Status | Green |
 
 ## User story
 
@@ -19,7 +19,7 @@ AI calls need to know which tester is calling, without sending the password ever
 
 ## Scope
 
-- Terraform: `/engapp/token-signing-key` SecureString from a random value via write-only arguments (never in state)
+- `/engapp/token-signing-key` SecureString: 32 random bytes the proxy creates on first use (never in Terraform state; revised 2026-12-21, see the decisions log)
 - `POST /auth/login` on `ai-proxy`: checks the scrypt hash, returns `{token, expiresAt}`; token = HMAC-SHA256 signed, 24 hours, holds the username
 - Lockout: 5 wrong passwords in a row lock the tester for 15 minutes (423); success resets the count
 - Shared token check used by BE-06: signature, expiry, `tokenVersion` and tester still active (a password reset ends old tokens)

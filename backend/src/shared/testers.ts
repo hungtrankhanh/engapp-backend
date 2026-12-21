@@ -4,6 +4,7 @@ import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import {
   BatchWriteCommand,
   DynamoDBDocumentClient,
+  GetCommand,
   PutCommand,
   QueryCommand,
   ScanCommand,
@@ -35,6 +36,8 @@ export interface TesterStore {
   setStatus(username: string, status: TesterStatus): Promise<boolean>;
   resetPassword(username: string, passwordHash: string): Promise<boolean>;
   delete(username: string): Promise<boolean>;
+  get(username: string): Promise<TesterProfile | undefined>;
+  saveSignIn(username: string, failedSignIns: number, lockedUntil?: Date): Promise<boolean>;
 }
 
 export const validUsername = /^[a-z0-9_-]{3,32}$/;
@@ -153,5 +156,18 @@ export function dynamoTesterStore(
       }
       return true;
     },
+
+    async get(username) {
+      const output = await client.send(new GetCommand({ TableName: table, Key: key(username), ConsistentRead: true }));
+      return output.Item as TesterProfile | undefined;
+    },
+
+    saveSignIn: (username, failedSignIns, lockedUntil) =>
+      lockedUntil === undefined
+        ? update(username, "SET failedSignIns = :failures REMOVE lockedUntil", { ":failures": failedSignIns })
+        : update(username, "SET failedSignIns = :failures, lockedUntil = :until", {
+            ":failures": failedSignIns,
+            ":until": lockedUntil.toISOString(),
+          }),
   };
 }

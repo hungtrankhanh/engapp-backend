@@ -79,6 +79,18 @@ export function memoryTesterStore() {
       for (const key of [...usage.keys()]) if (key.startsWith(`${username}|`)) usage.delete(key);
       return true;
     },
+    async get(username) {
+      const profile = profiles.get(username);
+      return profile === undefined ? undefined : { ...profile };
+    },
+    async saveSignIn(username, failedSignIns, lockedUntil) {
+      const profile = profiles.get(username);
+      if (profile === undefined) return false;
+      profile.failedSignIns = failedSignIns;
+      if (lockedUntil === undefined) delete profile.lockedUntil;
+      else profile.lockedUntil = lockedUntil.toISOString();
+      return true;
+    },
   };
   return { store, profiles, usage };
 }

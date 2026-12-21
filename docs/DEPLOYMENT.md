@@ -105,3 +105,5 @@ curl -i "$(terraform output -raw ai_proxy_url)health"   # 200, ok, x-request-id
 | First deploy fails on the Cognito domain | The `cognito_domain_prefix` is already used by another AWS customer: choose another, update the variable, re-run |
 | Admin API answers 401 | `engapp/refusals`: `admin.denied` with `no_token`, `bad_token` or `expired`; sign in again |
 | Admin page or API answers 500 | `engapp/errors-24h`: usually `/engapp/admin/config` unreadable (re-apply) |
+| Tester can't sign in | `engapp/sign-in-failures`: `wrong_credentials` (reset the password in the admin page), `locked` (wait 15 minutes, or reset the password to unlock now), `disabled` (enable them) |
+| Every tester is signed out at once | The token-signing key was rotated (its parameter deleted); the app signs in again by itself |

@@ -1,7 +1,7 @@
 # BE-05 Tester sign-in and tokens: implementation plan
 
 - **Story:** [BE-05](../stories/BE-05-tester-sign-in-and-tokens.md)
-- **Status:** Planned <!-- Planned → Red → Green → Done (or Blocked) -->
+- **Status:** Green <!-- Planned → Red → Green → Done (or Blocked) -->
 - **Branch:** `main` (local commits; the owner pushes)
 - **Planned:** 2026-12-21 · **Done:** —
 
@@ -60,22 +60,44 @@
 
 ## 2. Red (tests written, seen failing)
 
-- Date: —
+- Date: 2026-12-21
+- Command: `cd backend && npm test`; `cd infra && terraform test`; `cd infra/bootstrap && terraform test`
+- Failing tests (and why): 31 failed against typed stubs (`not built`): all of `login.test.ts` (19), `authorize.test.ts` (3), the four `createIfMissing` tests, store `get` and `saveSignIn`, the token tests (the file failed on the throwing `newSigningKey`), and the six health/404 route tests, which now build the proxy through the new `createProxyRoute` with a signing key. Terraform: `proxy_may_read_and_update_testers_and_get_or_create_only_the_signing_key` (resources not declared) and `neither_role_can_read_ai_keys_or_the_signing_key` (the deny named one path).
 
 ## 3. Green (implementation, all tests passing)
 
-- Date: —
+- Date: 2026-12-21
+- Result: backend 145 passed, 0 failed (15 files), including the bundle-load test; `tsc` clean. Terraform: `fmt -check` clean, `validate` passes, `terraform test` 19 passed (`infra`), 7 passed (`infra/bootstrap`). Secret scan: none.
+- Refactor done: none needed; the proxy entry point follows the admin one (defaults for the table and parameter names).
 
 ## 4. What actually changed
 
 | File | Planned? | Note |
 | --- | --- | --- |
+| `backend/src/shared/tokens.ts`, `src/proxy/login.ts`, `src/proxy/authorize.ts` | yes | |
+| `backend/src/shared/params.ts`, `testers.ts`, `log.ts` | yes | `createIfMissing` composes with `cachedParameter` (5-minute cache, so a rotated key is picked up) |
+| `backend/src/proxy/routes.ts`, `handler.ts` | yes | |
+| `backend/test/helpers.ts`, `test/shared/{tokens,params,testers}.test.ts`, `test/proxy/{login,authorize}.test.ts` | yes | |
+| `backend/test/proxy/fixtures.ts` | no | One proxy-with-testers setup shared by the login, route and (next) AI tests |
+| `backend/test/proxy/routes.test.ts` | no | Builds the proxy through `createProxyRoute`; adds `GET /auth/login` → 404 |
+| `infra/main.tf`, `tests/admin.tftest.hcl`, `bootstrap/main.tf`, `bootstrap/tests/bootstrap.tftest.hcl` | yes | |
+| `docs/ARCHITECTURE.md`, `LOGGING.md`, `SEQUENCES.md`, `DEPLOYMENT.md`, `CLAUDE.md`, story | yes | Token format without a header part; signing key decision; refusal reasons; troubleshooting rows |
 
 ## 5. Acceptance criteria
 
 | # | Criterion (short) | Proven by |
 | --- | --- | --- |
+| 1 | Right password: token valid 24 hours | tests `the right password gets a token valid for 24 hours`, `a signed token reads back its tester and version until it expires 24 hours later` |
+| 2 | Wrong password: 401, no hint | test `… gets the same 401` (wrong password, unknown name, other case); unknown names still run one scrypt check |
+| 3 | 5 wrong: 6th gets 423 for 15 minutes | tests `5 wrong passwords lock the tester…`, `after 15 minutes the tester can sign in again…`, `a right sign-in clears earlier failures` |
+| 4 | Disabled: 403 | test `a disabled tester with the right password gets 403; with a wrong one, 401` |
+| 5 | Token refused when disabled or after 24 hours | tests `authorizeTester` (no, bad, expired, revoked, deleted → 401; disabled → 403) |
+| 6 | `login.success` / `login.failed` (reason) / `login.locked`, never the password | test `each result logs login.success, login.failed with its reason, or login.locked, never the password` |
+
+Checked on the first deploy (BE-10): the proxy creates `/engapp/token-signing-key` and a real sign-in works.
 
 ## 6. Notes for later stories
 
-—
+- **BE-06:** every AI route starts with `authorizeTester(request, deps)`; on refusal answer `{error: "unauthorized" | "disabled", reason, requestId}` with its status and log `ai.refused` with the reason. Use `fixtures.ts` `proxyWith` and sign in through `login` to get a token. The proxy role needs `ssm:GetParameter` on `/engapp/keys/*`.
+- **BE-07:** `lastUsedAt` and usage counters are new `UpdateItem` calls on the same table; the proxy role already has `UpdateItem`.
+- **Known limit:** the failure count is read, then written, so two wrong passwords at the same instant may count once. Fine for a few testers.

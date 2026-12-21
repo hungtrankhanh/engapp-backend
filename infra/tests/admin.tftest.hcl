@@ -196,3 +196,19 @@ run "cognito_prefix_must_be_lower_case_without_reserved_words" {
   variables { cognito_domain_prefix = "EngApp-Cognito" }
   expect_failures = [var.cognito_domain_prefix]
 }
+
+run "proxy_may_read_and_update_testers_and_get_or_create_only_the_signing_key" {
+  command = apply
+
+  assert {
+    condition = (module.ai_proxy.function_name == "engapp-ai-proxy" &&
+      jsondecode(aws_iam_role_policy.proxy_testers.policy).Statement[0].Resource == "arn:aws:dynamodb:ap-southeast-1:123456789012:table/engapp-testers" &&
+    toset(jsondecode(aws_iam_role_policy.proxy_testers.policy).Statement[0].Action) == toset(["dynamodb:GetItem", "dynamodb:UpdateItem"]))
+    error_message = "The proxy may only read and update tester items"
+  }
+  assert {
+    condition = (toset(jsondecode(aws_iam_role_policy.proxy_signing_key.policy).Statement[0].Action) == toset(["ssm:GetParameter", "ssm:PutParameter"]) &&
+    jsondecode(aws_iam_role_policy.proxy_signing_key.policy).Statement[0].Resource == "arn:aws:ssm:ap-southeast-1:123456789012:parameter/engapp/token-signing-key")
+    error_message = "The proxy may get or create only /engapp/token-signing-key"
+  }
+}

@@ -1,6 +1,6 @@
 // Reads Parameter Store values (admin config now; AI keys and the signing key later) and keeps each
 // for 5 minutes, so a changed value is live within 5 minutes without a call on every request.
-import { GetParameterCommand, SSMClient } from "@aws-sdk/client-ssm";
+import { GetParameterCommand, ParameterAlreadyExists, ParameterNotFound, PutParameterCommand, SSMClient } from "@aws-sdk/client-ssm";
 
 export type ReadParameter = (name: string) => Promise<string>;
 
@@ -32,5 +32,29 @@ export function cachedParameter(
     const value = await read(name);
     cached = { value, at: now() };
     return value;
+  };
+}
+
+/**
+ * Reads a SecureString, creating it from make() the first time (the token signing key, so Terraform
+ * state never holds it). Created without overwrite: if two cold starts race, both use the winner's.
+ */
+export function createIfMissing(make: () => string, client?: SSMClient): ReadParameter {
+  return async (name) => {
+    const ssm = client ?? (sharedClient ??= new SSMClient({}));
+    const read = ssmReader(ssm);
+    try {
+      return await read(name);
+    } catch (error) {
+      if (!(error instanceof ParameterNotFound)) throw error;
+    }
+    const value = make();
+    try {
+      await ssm.send(new PutParameterCommand({ Name: name, Value: value, Type: "SecureString", Overwrite: false, Tier: "Standard" }));
+      return value;
+    } catch (error) {
+      if (error instanceof ParameterAlreadyExists) return read(name);
+      throw error;
+    }
   };
 }

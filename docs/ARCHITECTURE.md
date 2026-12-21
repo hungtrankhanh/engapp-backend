@@ -110,7 +110,7 @@ flowchart TB
 
 | Role | DynamoDB `engapp-testers` | Parameter Store | Other |
 | --- | --- | --- | --- |
-| `ai-proxy` | `GetItem`, `UpdateItem` | `GetParameter` on `/engapp/keys/*` and `/engapp/token-signing-key` (with decryption) | Its own log group |
+| `ai-proxy` | `GetItem`, `UpdateItem` | `GetParameter` on `/engapp/keys/*`; `GetParameter` and `PutParameter` on `/engapp/token-signing-key` (it creates the key on first use) | Its own log group |
 | `admin` | `GetItem`, `PutItem`, `UpdateItem`, `DeleteItem`, `Query`, `Scan` | `PutParameter` and `DescribeParameters` on `/engapp/keys/*` (no `GetParameter`); `GetParameter` on `/engapp/admin/config` | Its own log group |
 | GitHub deploy | Manage the resources in `infra/` | Manage the parameters (not read their values) | Read and write the state bucket |
 
@@ -165,12 +165,12 @@ One DynamoDB table, `engapp-testers`, partition key `pk`, sort key `sk`.
 
 ### Tester token
 
-`base64url(header).base64url(payload).base64url(HMAC-SHA256(signing key, header.payload))`, payload `{sub: username, ver: tokenVersion, iat, exp}`, 24 hours. Built with Node's `crypto`; no package. The proxy checks signature, expiry, `ver` and that the tester is still active.
+`base64url(payload).base64url(HMAC-SHA256(signing key, payload))`, payload `{sub: username, ver: tokenVersion, iat, exp}`, 24 hours. Built with Node's `crypto`; no package. The proxy checks the signature (constant time), expiry, `ver` and that the tester is still active. Refusals: 401 `no_token`, `bad_token`, `expired`, `revoked` (password reset or tester deleted); 403 `disabled`.
 
 ## 6. Security
 
 - **Keys:** only in Parameter Store (SecureString). Never in the app, this repository, Terraform state, logs or a response. Terraform does not manage the key parameters (it would read their values into state); the admin Lambda creates each one on its first save, and Terraform only grants access to the `/engapp/keys/*` path. The admin role can write keys but not read them.
-- **Token-signing key:** created by Terraform with write-only arguments (Terraform 1.11+), so its value never lands in state.
+- **Token-signing key:** 32 random bytes the `ai-proxy` creates in Parameter Store on first use (without overwrite, so two cold starts agree), so its value is never in Terraform state. Neither deploy role can read it. Deleting the parameter rotates it and signs every tester out.
 - **Tester passwords:** 20 random characters from the admin page, stored only as scrypt hashes, compared in constant time. Five wrong in a row lock the tester for 15 minutes. Wrong username and wrong password give the same answer.
 - **Admin:** Cognito (Lite tier, classic hosted sign-in page), MFA required (authenticator app), no self sign-up, one user whose username is `admin_email`. The page uses the code flow with PKCE and keeps the 1-hour access token in `sessionStorage` only. Every admin API call checks the token's signature, issuer, app client, `token_use` and expiry (`aws-jwt-verify`). The page is served with a strict Content-Security-Policy (per-response nonce, no framing), `no-store` and `no-referrer`.
 - **Transport:** Function URLs are HTTPS only. The admin page and its API share one address, so no CORS is opened.
@@ -220,7 +220,7 @@ plans/            one plan per story and PROGRESS.md
 
 | Kind | Name | Why |
 | --- | --- | --- |
-| Infrastructure | Terraform 1.11+; providers `hashicorp/aws`, `hashicorp/archive`, `hashicorp/random` | Everything as code; write-only arguments keep secrets out of state |
+| Infrastructure | Terraform 1.11+; providers `hashicorp/aws`, `hashicorp/archive` | Everything as code; no secret is ever a Terraform value |
 | Runtime | Node.js 24 LTS (`nodejs24.x`, arm64), TypeScript | Native Function URL response streaming |
 | Packages | `@aws-sdk/client-ssm`, `@aws-sdk/client-dynamodb`, `@aws-sdk/lib-dynamodb`, `aws-jwt-verify` | AWS's own SDK and Cognito token checker |
 | Dev packages | `typescript`, `esbuild`, `vitest`, `aws-sdk-client-mock`, `@types/node`, `@types/aws-lambda` | Build and tests |
@@ -250,3 +250,4 @@ Anything else needs the owner's approval first.
 | 2026-12-21 | BE-02: Cognito Lite tier with the classic hosted sign-in page ($0 for one admin); the admin's username is the admin email, so the access token names the admin without an extra call. |
 | 2026-12-21 | BE-03: the testers table has point-in-time recovery (a few cents a month at this size) and deletion protection; tester passwords are 20 characters without look-alike letters, scrypt N=16384, r=8, p=1. |
 | 2026-12-21 | BE-03: each Lambda bundle starts with a real `require` (esbuild banner), because the AWS SDK is CommonJS; a test loads every built bundle in a plain Node process so a bundle that can't start fails before deploy. |
+| 2026-12-21 | BE-05: the `ai-proxy` creates `/engapp/token-signing-key` itself on first use instead of Terraform writing it with write-only arguments: Terraform would still refresh the parameter on every plan, putting it within reach of the pull-request plan role. Both deploy roles are denied reading it. Login checks the password before saying a tester is disabled, so a 403 never reveals a disabled username to a guesser. |

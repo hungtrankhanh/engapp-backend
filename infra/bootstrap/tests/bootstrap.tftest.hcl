@@ -36,13 +36,15 @@ run "plan_role_trusts_only_pull_requests_and_apply_role_only_main" {
   }
 }
 
-run "neither_role_can_read_ai_keys" {
+run "neither_role_can_read_ai_keys_or_the_signing_key" {
   command = apply
 
   assert {
     condition = alltrue([for policy in [aws_iam_role_policy.plan_deny_secrets, aws_iam_role_policy.apply_deny_secrets] :
-    jsondecode(policy.policy).Statement[0].Effect == "Deny"])
-    error_message = "Both roles must explicitly deny reading AI key values"
+      jsondecode(policy.policy).Statement[0].Effect == "Deny" &&
+      contains(jsondecode(policy.policy).Statement[0].Resource, "arn:aws:ssm:ap-southeast-1:123456789012:parameter/engapp/keys/*") &&
+    contains(jsondecode(policy.policy).Statement[0].Resource, "arn:aws:ssm:ap-southeast-1:123456789012:parameter/engapp/token-signing-key")])
+    error_message = "Both roles must explicitly deny reading AI key values and the token signing key"
   }
 }
 

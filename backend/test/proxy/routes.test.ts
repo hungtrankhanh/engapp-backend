@@ -1,10 +1,8 @@
 import { describe, expect, test } from "vitest";
-import { fromFunctionUrlEvent, serve } from "../../src/shared/http";
-import { route } from "../../src/proxy/routes";
-import { lambdaId, logSink, urlEvent } from "../helpers";
+import { lambdaId } from "../helpers";
+import { proxyWith } from "./fixtures";
 
-const call = (method: string, path: string) =>
-  serve("ai-proxy", route, { write: logSink().write })(fromFunctionUrlEvent(urlEvent(method, path), lambdaId));
+const call = async (method: string, path: string) => (await proxyWith()).call(method, path);
 
 describe("ai-proxy routes", () => {
   test("GET /health answers 200 ok as plain text", async () => {
@@ -19,6 +17,7 @@ describe("ai-proxy routes", () => {
     ["GET", "/nope"],
     ["POST", "/health"],
     ["GET", "/health/extra"],
+    ["GET", "/auth/login"],
   ])("%s %s answers 404 JSON with the request ID", async (method, path) => {
     const response = await call(method, path);
     expect(response.status).toBe(404);

@@ -40,9 +40,12 @@ locals {
   deny_secrets = jsonencode({
     Version = "2012-10-17"
     Statement = [{
-      Effect   = "Deny"
-      Action   = ["ssm:GetParameter", "ssm:GetParameters", "ssm:GetParametersByPath", "ssm:GetParameterHistory"]
-      Resource = "arn:aws:ssm:${local.region}:${local.account}:parameter/engapp/keys/*"
+      Effect = "Deny"
+      Action = ["ssm:GetParameter", "ssm:GetParameters", "ssm:GetParametersByPath", "ssm:GetParameterHistory"]
+      Resource = [
+        "arn:aws:ssm:${local.region}:${local.account}:parameter/engapp/keys/*",
+        "arn:aws:ssm:${local.region}:${local.account}:parameter/engapp/token-signing-key",
+      ]
     }]
   })
 }

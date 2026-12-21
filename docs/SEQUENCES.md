@@ -155,10 +155,11 @@ sequenceDiagram
     Tester->>App: AI engine > EngApp server:<br/>username, password, Test and connect
     App->>Proxy: POST /auth/login {username, password}
     Proxy->>DDB: Get TESTER#name / PROFILE
+    Note over Proxy: Unknown name: still one scrypt check, then the same 401
     alt locked (lockedUntil in the future)
         Proxy-->>App: 423 locked
         App-->>Tester: Too many tries, wait 15 minutes
-    else disabled
+    else password matches, tester disabled
         Proxy-->>App: 403 disabled
         App-->>Tester: This account is turned off
     else password matches
