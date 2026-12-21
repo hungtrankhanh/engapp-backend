@@ -7,7 +7,7 @@
 | Estimate | 2 days |
 | Depends on | [BE-01](BE-01-terraform-foundation-and-deploy-pipeline.md) |
 | Unblocks | BE-03 BE-04 |
-| Status | To do |
+| Status | Planned |
 
 ## User story
 
