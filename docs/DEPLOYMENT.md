@@ -72,7 +72,12 @@ curl -i "$(terraform output -raw ai_proxy_url)health"   # 200, ok, x-request-id
    The page then shows your email and Sign out. From then on every sign-in asks for the password and a code. The access token lasts 1 hour and is kept only in that browser tab.
    - Lost the email or it expired: change nothing in the console; `terraform apply -replace=aws_cognito_user.admin` sends a new one.
 2. In the admin page: save the AI keys you have (Gemini now; Claude and OpenAI when you get them).
-3. Create a tester for yourself and test: `curl` sign-in and `/health` (commands in BE-10), then the app.
+3. Create a tester for yourself (for example `smoke`), then run the end-to-end check from the Mac. It makes two tiny Gemini calls (a fraction of a cent), asks for the tester's password without showing it, and prints PASS or FAIL with a request ID for each step:
+   ```
+   PROXY_URL="$(cd infra && terraform output -raw ai_proxy_url)" TESTER_USERNAME=smoke scripts/smoke.sh
+   ```
+   It checks `/health`, a wrong password (401), sign-in, a model not on the allowlist (404), and one Gemini call, plain and streamed. A FAIL names its request ID: paste it into the saved query `engapp/one-request` to see every log line of that request. The wrong-password step counts as one failed sign-in; the right one right after clears it.
+   Then search the logs for secrets (should find nothing): `aws logs filter-log-events --log-group-name /aws/lambda/engapp-ai-proxy --filter-pattern '"Bearer"'`, and the same for part of the tester's password and the start of the Gemini key.
 4. Put `ai_proxy_url` in the app's `ModelCatalog` (app story BE-08).
 
 ## 5. Everyday operations

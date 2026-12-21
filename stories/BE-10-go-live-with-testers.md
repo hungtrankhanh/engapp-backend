@@ -7,7 +7,7 @@
 | Estimate | 1 day |
 | Depends on | [BE-07](BE-07-per-tester-limits-and-usage.md); app stories BE-08 and BE-09 in the EngApp repository |
 | Unblocks | None |
-| Status | To do |
+| Status | Blocked |
 
 ## User story
 

@@ -35,6 +35,7 @@ flowchart LR
 ```
 backend/     Lambda code (TypeScript, Node.js 24): ai-proxy and admin
 infra/       Terraform for every AWS resource; infra/bootstrap/ runs once
+scripts/     smoke.sh: end-to-end check of a deployed backend (docs/DEPLOYMENT.md §4)
 .github/     CI on pull requests, deploy on main
 docs/        architecture, sequences, deployment, logging
 stories/     backlog and one file per story
