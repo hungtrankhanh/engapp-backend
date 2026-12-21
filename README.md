@@ -1,11 +1,51 @@
 # EngApp backend
 
-The AWS backend that lets testers use online AI in the EngApp iPhone and iPad app without their own API key. The owner creates each tester's username and password in a small admin page; the app sends AI calls here, and this backend adds the provider key and forwards them to Gemini, Claude or OpenAI. Keys never leave AWS.
+The AWS backend that lets testers use online AI in the EngApp iPhone and iPad app without their own API key.
 
-- `backend/`: Lambda code (TypeScript, Node.js): `ai-proxy` (tester sign-in, AI forwarding with streaming, limits) and `admin` (admin page, testers, keys)
-- `infra/`: Terraform for every AWS resource. Nothing is set up by hand in the AWS console.
-- `.github/workflows/`: tests and `terraform plan` on pull requests, `terraform apply` on `main`
+- The owner creates each tester's **username and password** in a small web admin page.
+- The app signs in once, then sends its AI calls here. The backend adds the provider key and forwards them to **Gemini, Claude or OpenAI**, streaming the reply back.
+- Keys never leave AWS. Each tester has daily and monthly limits.
+- AWS cost for a few testers: about **$0 a month**. The AI providers' charges are the real cost.
 
-Design, diagrams and stories live with the app, in the EngApp repository: `docs/BACKEND.md` and `stories/13-backend/` (BE-01 to BE-07 are built here; BE-08 and BE-09 change the app).
+```mermaid
+flowchart LR
+    App["EngApp (tester)"] -- "sign in, AI calls" --> Proxy["Lambda ai-proxy"]
+    Proxy -- "with the key" --> AI["Gemini / Claude / OpenAI"]
+    Browser["Owner's browser"] -- "Cognito + MFA" --> Admin["Lambda admin"]
+    Proxy --- DDB[("DynamoDB: testers, usage")]
+    Admin --- DDB
+    Proxy --- SSM[("Parameter Store: keys")]
+    Admin --- SSM
+```
 
-Status: repository created 2026-12-21; code starts with BE-01.
+## Documents
+
+| Document | What's in it |
+| --- | --- |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Glossary, components, IAM, API, data model, security, cost, layout, tools, decisions log |
+| [docs/SEQUENCES.md](docs/SEQUENCES.md) | Every flow as a sequence diagram: set-up, deploys, admin sign-in, testers, keys, app sign-in, streaming, limits, expired tokens |
+| [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | One-time bootstrap, deploying, everyday operations, troubleshooting |
+| [stories/BACKLOG.md](stories/BACKLOG.md) | The stories in build order |
+| [plans/PROGRESS.md](plans/PROGRESS.md) | What is built |
+| [CLAUDE.md](CLAUDE.md) | Rules for AI coding agents working here |
+
+## Repository layout
+
+```
+backend/     Lambda code (TypeScript, Node.js 22): ai-proxy and admin
+infra/       Terraform for every AWS resource; infra/bootstrap/ runs once
+.github/     CI on pull requests, deploy on main
+docs/        architecture, sequences, deployment
+stories/     backlog and one file per story
+plans/       one plan per story, PROGRESS.md
+```
+
+## Working on it
+
+- Everything in AWS comes from `infra/`. Change the code, open a pull request (GitHub shows the Terraform plan), merge, and GitHub applies it. Never change resources in the AWS console.
+- Tests: `cd backend && npm ci && npm test` (no AWS account or AI key needed).
+- First deployment and AWS values: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). Until the owner provides the account, the values are placeholders.
+
+## Status
+
+Designed 2026-12-21. Code starts with story BE-01. The app side (Settings and the server provider) is built in the EngApp repository as BE-08 and BE-09.
