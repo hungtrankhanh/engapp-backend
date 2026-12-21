@@ -1,0 +1,243 @@
+# Architecture
+
+The EngApp backend lets a few testers (and the owner) use online AI in the EngApp iPhone and iPad app without holding a provider key. The owner creates each tester's username and password in a web admin page; the app sends its AI calls here, and the backend adds the provider key and forwards them to Gemini, Claude or OpenAI. Keys never leave AWS.
+
+- Status: designed 2026-12-21; built story by story ([stories/BACKLOG.md](../stories/BACKLOG.md)).
+- Scope: testers only. No App Store release, no iCloud sync. A public release would add Sign in with Apple (app story QA-08).
+- Flows step by step: [SEQUENCES.md](SEQUENCES.md). Deploying and running it: [DEPLOYMENT.md](DEPLOYMENT.md).
+
+## 1. The basics (glossary)
+
+| Term | What it is here |
+| --- | --- |
+| **Lambda** | A function AWS runs on demand. No server to look after; you pay per call and per millisecond it runs. |
+| **Function URL** | A fixed HTTPS address that runs a Lambda, like `https://abc123.lambda-url.ap-southeast-1.on.aws/`. It can stream a reply piece by piece. |
+| **DynamoDB** | A key-value database. Stores testers and their usage counts. Pay per read and write. |
+| **Parameter Store** | Part of AWS Systems Manager. Stores the AI keys and the token-signing key encrypted (SecureString). Free at this size. |
+| **Cognito** | AWS sign-in service. Here only the owner signs in, with a password and a one-time code (MFA), to use the admin page. |
+| **IAM role** | The list of things one Lambda (or GitHub) is allowed to do in AWS. Each gets only what it needs. |
+| **Terraform** | Code that describes the AWS resources. `terraform apply` creates or changes them to match the code. Nothing is clicked in the AWS console. |
+| **Terraform state** | Terraform's record of what it created, kept in a private S3 bucket so every run (on a laptop or in GitHub) sees the same picture. |
+| **OIDC role** | Lets GitHub Actions use AWS for a few minutes without any stored AWS password. |
+| **Tester token** | A signed pass the app gets after sign-in. It proves who the tester is for 24 hours, so the password isn't sent with every request. |
+| **SSE** | Server-sent events: how the AI providers stream a reply in small pieces. The proxy passes them through as they arrive. |
+
+## 2. System overview
+
+```mermaid
+flowchart LR
+    subgraph Devices
+        App["EngApp on iPhone / iPad<br/>(tester)"]
+        Browser["Owner's browser<br/>(admin page)"]
+    end
+
+    subgraph AWS["AWS account (one environment, ap-southeast-1)"]
+        ProxyURL["Function URL<br/>ai-proxy (streaming)"]
+        Proxy["Lambda ai-proxy"]
+        AdminURL["Function URL<br/>admin"]
+        Admin["Lambda admin"]
+        Cognito["Cognito user pool<br/>owner only, MFA"]
+        DDB[("DynamoDB<br/>engapp-testers")]
+        SSM[("Parameter Store<br/>/engapp/keys/*<br/>/engapp/token-signing-key")]
+        Logs["CloudWatch Logs<br/>7 days, no chat text"]
+    end
+
+    subgraph AI["AI providers"]
+        Gemini["Gemini API"]
+        Claude["Anthropic API"]
+        OpenAI["OpenAI API"]
+    end
+
+    App -- "sign in, then AI calls with token" --> ProxyURL --> Proxy
+    Proxy -- "check tester, count usage" --> DDB
+    Proxy -- "read keys (cached 5 min)" --> SSM
+    Proxy -- "forward with the key" --> Gemini & Claude & OpenAI
+
+    Browser -- "sign in" --> Cognito
+    Browser -- "page and admin actions with Cognito token" --> AdminURL --> Admin
+    Admin -- "create, disable, reset testers" --> DDB
+    Admin -- "write AI keys (never read back)" --> SSM
+
+    Proxy -.-> Logs
+    Admin -.-> Logs
+```
+
+Two Lambdas on purpose: the public `ai-proxy` can only read keys and testers and update usage; only `admin` can create testers or change keys. A fault in the proxy can't change either.
+
+## 3. Components
+
+| Component | AWS resource | Settings |
+| --- | --- | --- |
+| `ai-proxy` | Lambda + Function URL (`RESPONSE_STREAM`, auth `NONE`, the code checks tokens) | nodejs22.x, arm64, 256 MB, timeout 60 s, reserved concurrency from a variable |
+| `admin` | Lambda + Function URL (`BUFFERED`, auth `NONE`, the code checks Cognito tokens) | nodejs22.x, arm64, 256 MB, timeout 10 s |
+| Admin sign-in | Cognito user pool, managed login, app client (code flow with PKCE) | No self sign-up, MFA required (authenticator app), one user |
+| Testers and usage | DynamoDB table `engapp-testers` | On-demand, TTL on usage items, point-in-time recovery off (no valuable history) |
+| Keys | Parameter Store SecureString `/engapp/keys/{gemini,claude,openai}`, `/engapp/token-signing-key` | Standard tier, AWS-managed KMS key |
+| Logs | CloudWatch log group per Lambda | 7 days |
+| Terraform state | S3 bucket (from `infra/bootstrap/`) | Private, versioned, encrypted, lock file |
+| Deploys | IAM OIDC provider + role for GitHub Actions | Trusted only by this repository |
+
+### Inside each Lambda
+
+```mermaid
+flowchart TB
+    subgraph proxy["ai-proxy"]
+        R1["router"] --> Login["auth/login"]
+        R1 --> Fwd["ai/{provider}/..."]
+        R1 --> Health["health"]
+        Fwd --> Tok["token check"] --> Lim["limit check and count"] --> Allow["model allowlist"] --> Up["upstream call + SSE pass-through"]
+    end
+    subgraph admin["admin"]
+        R2["router"] --> Page["GET / (admin.html)"]
+        R2 --> Api["/api/* (Cognito token check)"]
+        Api --> Testers["testers"]
+        Api --> Keys["keys (write-only)"]
+        Api --> Limits["limits"]
+    end
+    subgraph shared["shared"]
+        Cfg["config from environment"]
+        Cache["Parameter Store cache (5 min)"]
+        Store["testers store (DynamoDB)"]
+        Pw["password hashing (scrypt)"]
+        Jwt["tester tokens (HMAC-SHA256)"]
+        Log["log (no bodies, no secrets)"]
+    end
+    proxy --> shared
+    admin --> shared
+```
+
+### What each part may do (IAM, least privilege)
+
+| Role | DynamoDB `engapp-testers` | Parameter Store | Other |
+| --- | --- | --- | --- |
+| `ai-proxy` | `GetItem`, `UpdateItem` | `GetParameter` on `/engapp/keys/*` and `/engapp/token-signing-key` (with decryption) | Its own log group |
+| `admin` | `GetItem`, `PutItem`, `UpdateItem`, `DeleteItem`, `Query`, `Scan` | `PutParameter` and `DescribeParameters` on `/engapp/keys/*` (no `GetParameter`) | Its own log group |
+| GitHub deploy | Manage the resources in `infra/` | Manage the parameters (not read their values) | Read and write the state bucket |
+
+## 4. API
+
+### `ai-proxy`
+
+| Method and path | Auth | Does |
+| --- | --- | --- |
+| `GET /health` | none | `ok` |
+| `POST /auth/login` | none (username and password in the JSON body) | `{token, expiresAt}`; 401 wrong username or password; 403 disabled; 423 locked |
+| `POST /ai/gemini/v1beta/models/{model}:generateContent` | Bearer token | Forwards to Gemini with `x-goog-api-key` |
+| `POST /ai/gemini/v1beta/models/{model}:streamGenerateContent?alt=sse` | Bearer token | Same, streamed |
+| `POST /ai/claude/v1/messages` | Bearer token | Forwards to Anthropic with `x-api-key` and `anthropic-version` |
+| `POST /ai/openai/v1/responses` | Bearer token | Forwards to OpenAI with `Authorization: Bearer <key>` |
+
+Errors are JSON `{error, reason?}`: 400 bad request, 401 no, bad or expired token, 403 tester disabled, 404 unknown path or model not on the allowlist, 413 body over 6 MB, 429 limit reached (`reason`: `daily` or `monthly`), 502 provider unreachable, 503 no key saved for that provider. A provider's own error status and body are passed through unchanged.
+
+The request body goes to the provider unchanged; only the auth header changes. The app's providers therefore keep their request code (only the base address and auth header change). Models are checked against an allowlist (Terraform variable `allowed_models`) taken from the app's `ModelCatalog`.
+
+### `admin`
+
+All `/api` calls need `Authorization: Bearer <Cognito access token>`.
+
+| Method and path | Does |
+| --- | --- |
+| `GET /` | The admin page: one HTML file with inline CSS and JavaScript |
+| `GET /api/me` | The signed-in admin's email |
+| `GET /api/testers` | Testers: name, status, created, last used, requests today and this month, limits |
+| `POST /api/testers` `{username}` | Create; returns `{username, password}` once |
+| `POST /api/testers/{name}/disable`, `/enable` | Turn a tester off or on |
+| `POST /api/testers/{name}/reset-password` | New password, returned once |
+| `PUT /api/testers/{name}/limits` `{daily, monthly}` | Per-tester limits |
+| `DELETE /api/testers/{name}` | Delete the tester and their usage |
+| `GET /api/keys` | For each provider: set or not set, and when it was last changed (never the value) |
+| `PUT /api/keys/{provider}` `{key}` | Save a Gemini, Claude or OpenAI key |
+
+## 5. Data model
+
+One DynamoDB table, `engapp-testers`, partition key `pk`, sort key `sk`.
+
+| pk | sk | Attributes |
+| --- | --- | --- |
+| `TESTER#lan` | `PROFILE` | `passwordHash` (scrypt with salt and parameters), `status` (`active`, `disabled`), `dailyLimit`, `monthlyLimit` (absent = defaults), `failedSignIns`, `lockedUntil`, `tokenVersion`, `createdAt`, `lastUsedAt` |
+| `TESTER#lan` | `DAY#2026-12-21` | `requests`; `expiresAt` 40 days later (TTL) |
+| `TESTER#lan` | `MONTH#2026-12` | `requests`; `expiresAt` 400 days later (TTL) |
+
+- Usernames: 3–32 characters, lower-case letters, digits, `-` and `_`.
+- Days and months are UTC.
+- `tokenVersion` goes up on a password reset, so older tokens stop working at once.
+- Default limits: 300 requests a day, 3,000 a month (Terraform variables).
+
+### Tester token
+
+`base64url(header).base64url(payload).base64url(HMAC-SHA256(signing key, header.payload))`, payload `{sub: username, ver: tokenVersion, iat, exp}`, 24 hours. Built with Node's `crypto`; no package. The proxy checks signature, expiry, `ver` and that the tester is still active.
+
+## 6. Security
+
+- **Keys:** only in Parameter Store (SecureString). Never in the app, this repository, Terraform state, logs or a response. Terraform creates the key parameters with a placeholder and ignores later value changes; the real keys are saved from the admin page. The admin role can write keys but not read them.
+- **Token-signing key:** created by Terraform with write-only arguments (Terraform 1.11+), so its value never lands in state.
+- **Tester passwords:** 20 random characters from the admin page, stored only as scrypt hashes, compared in constant time. Five wrong in a row lock the tester for 15 minutes. Wrong username and wrong password give the same answer.
+- **Admin:** Cognito, MFA required, no self sign-up, one user. Every admin API call checks the access token's signature, issuer, client and expiry (`aws-jwt-verify`).
+- **Transport:** Function URLs are HTTPS only. The admin page and its API share one address, so no CORS is opened.
+- **Blast radius:** least-privilege roles per Lambda; only allowlisted models; reserved concurrency on `ai-proxy`; per-tester limits.
+- **Deploys:** GitHub Actions through OIDC, trusted only by this repository. No AWS access keys stored anywhere.
+- **Logs:** method, path, status, tester, provider, model, duration. Never request or reply bodies, passwords, tokens or keys. Kept 7 days.
+- **Privacy:** no chat text is stored. The proxy carries only what the app already sends to a provider; the app's Hybrid mode still never sends audio.
+
+## 7. Cost (a few testers)
+
+| Part | Monthly |
+| --- | --- |
+| Lambda (arm64, 256 MB; a 30 s streamed reply ≈ $0.0001; 400,000 GB-s free each month) | about $0 |
+| Function URLs | $0 (billed as Lambda) |
+| DynamoDB on-demand | about $0 |
+| Parameter Store, standard SecureString | $0 |
+| Cognito Lite, one user | $0 |
+| S3 Terraform state | under $0.01 |
+| CloudWatch Logs, 7 days | about $0 |
+| **AWS total** | **about $0** |
+
+The AI providers' charges are the real cost; the per-tester limits cap them. No budget alarm for now (owner's choice, 2026-12-21).
+
+## 8. Repository layout
+
+```
+backend/
+  src/
+    proxy/        handler, login, forward, limits
+    admin/        handler, testers, keys, limits, admin.html
+    shared/       config, params cache, testers store, password, token, log, http helpers
+  test/           Vitest, mirrors src/
+  package.json, tsconfig.json, vitest.config.ts, build.mjs (esbuild → dist/)
+infra/
+  bootstrap/      state bucket + GitHub OIDC role (applied once by the owner)
+  *.tf            versions, providers, variables, dynamodb, parameters, iam, lambdas, function URLs, cognito, logs, outputs
+  terraform.tfvars.example
+.github/workflows/
+  ci.yml          pull requests: npm test, build, terraform fmt/validate/plan
+  deploy.yml      main: build, terraform apply, smoke check of /health
+docs/             ARCHITECTURE.md (this), SEQUENCES.md, DEPLOYMENT.md
+stories/          backlog and one file per story
+plans/            one plan per story and PROGRESS.md
+```
+
+## 9. Tools and packages (approved 2026-12-21)
+
+| Kind | Name | Why |
+| --- | --- | --- |
+| Infrastructure | Terraform 1.11+; providers `hashicorp/aws`, `hashicorp/archive`, `hashicorp/random` | Everything as code; write-only arguments keep secrets out of state |
+| Runtime | Node.js 22 LTS (`nodejs22.x`, arm64), TypeScript | Native Function URL response streaming |
+| Packages | `@aws-sdk/client-ssm`, `@aws-sdk/client-dynamodb`, `@aws-sdk/lib-dynamodb`, `aws-jwt-verify` | AWS's own SDK and Cognito token checker |
+| Dev packages | `typescript`, `esbuild`, `vitest`, `aws-sdk-client-mock`, `@types/node`, `@types/aws-lambda` | Build and tests |
+
+Anything else needs the owner's approval first.
+
+## 10. Decisions log
+
+| Date | Decision |
+| --- | --- |
+| 2026-12-21 | AI calls go through a proxy; keys never go to the app (a downloaded key can be copied and can't be taken back). |
+| 2026-12-21 | Lambda with Function URLs instead of API Gateway: cheaper and supports streaming. |
+| 2026-12-21 | Parameter Store instead of Secrets Manager: same encryption and access control for free; rotation isn't possible for provider keys anyway. |
+| 2026-12-21 | Testers get a username and password from the owner (admin page); tokens last 24 hours. Sign in with Apple only for a public release. |
+| 2026-12-21 | Two Lambdas (`ai-proxy`, `admin`) with separate least-privilege roles; the admin page is served by the `admin` Lambda (HTTPS, no S3 or CloudFront needed for one small page). |
+| 2026-12-21 | The owner signs in to the admin page with Cognito and MFA instead of a typed admin password. |
+| 2026-12-21 | All infrastructure in Terraform, deployed by GitHub Actions through OIDC; one environment; nothing in the console. |
+| 2026-12-21 | Own repository (`engapp-backend`) with its own docs, stories and plans; app-side stories stay in the EngApp repository. |
+| 2026-12-21 | All three providers from the start; default limits 300 a day, 3,000 a month per tester. |
+| 2026-12-21 | No budget alarm for now. |
