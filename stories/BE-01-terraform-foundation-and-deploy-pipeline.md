@@ -7,7 +7,7 @@
 | Estimate | 2 days |
 | Depends on | None |
 | Unblocks | BE-02 BE-05 BE-10 |
-| Status | To do |
+| Status | Planned |
 
 ## User story
 
