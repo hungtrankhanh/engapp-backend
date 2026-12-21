@@ -7,7 +7,7 @@
 | Estimate | 1 day |
 | Depends on | [BE-02](BE-02-admin-sign-in-with-cognito-and-admin-page-shell.md) |
 | Unblocks | BE-06 |
-| Status | To do |
+| Status | Planned |
 
 ## User story
 
