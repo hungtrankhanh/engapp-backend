@@ -40,6 +40,7 @@ This is the backend's main job; keys stay in AWS.
 - [ ] Given a provider error (for example 429 or 500), then the app gets the same status
 - [ ] Given no key saved for that provider, then 503 and nothing is sent
 - [ ] Given any request, then no body, key or token appears in the logs
+- [ ] Given any AI call, then `ai.request` and `ai.response` lines share its request ID and record provider, model, status, the provider's status and request ID, `durationMs` and `firstByteMs`; a refusal logs `ai.refused` with its reason; a broken stream logs `ai.stream_aborted`
 
 ## Technical notes
 

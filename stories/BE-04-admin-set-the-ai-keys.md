@@ -34,6 +34,7 @@ Keys change (new account, leaked key); changing one must be quick and safe.
 - [ ] Given any request, then no response, log or Terraform state contains a key
 - [ ] Given an empty or very short key, then it is refused with a clear message
 - [ ] Given an unknown provider name, then 404
+- [ ] Given a key is saved, then an `admin.key_saved` audit line records the admin and the provider, never the key
 
 ## Technical notes
 

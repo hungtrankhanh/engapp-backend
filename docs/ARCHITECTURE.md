@@ -4,7 +4,7 @@ The EngApp backend lets a few testers (and the owner) use online AI in the EngAp
 
 - Status: designed 2026-12-21; built story by story ([stories/BACKLOG.md](../stories/BACKLOG.md)).
 - Scope: testers only. No App Store release, no iCloud sync. A public release would add Sign in with Apple (app story QA-08).
-- Flows step by step: [SEQUENCES.md](SEQUENCES.md). Deploying and running it: [DEPLOYMENT.md](DEPLOYMENT.md).
+- Flows step by step: [SEQUENCES.md](SEQUENCES.md). Deploying and running it: [DEPLOYMENT.md](DEPLOYMENT.md). Logs and investigating problems: [LOGGING.md](LOGGING.md).
 
 ## 1. The basics (glossary)
 
@@ -39,7 +39,7 @@ flowchart LR
         Cognito["Cognito user pool<br/>owner only, MFA"]
         DDB[("DynamoDB<br/>engapp-testers")]
         SSM[("Parameter Store<br/>/engapp/keys/*<br/>/engapp/token-signing-key")]
-        Logs["CloudWatch Logs<br/>7 days, no chat text"]
+        Logs["CloudWatch Logs<br/>JSON, 30 days, no chat text"]
     end
 
     subgraph AI["AI providers"]
@@ -73,7 +73,7 @@ Two Lambdas on purpose: the public `ai-proxy` can only read keys and testers and
 | Admin sign-in | Cognito user pool, managed login, app client (code flow with PKCE) | No self sign-up, MFA required (authenticator app), one user |
 | Testers and usage | DynamoDB table `engapp-testers` | On-demand, TTL on usage items, point-in-time recovery off (no valuable history) |
 | Keys | Parameter Store SecureString `/engapp/keys/{gemini,claude,openai}`, `/engapp/token-signing-key` | Standard tier, AWS-managed KMS key |
-| Logs | CloudWatch log group per Lambda | 7 days |
+| Logs | CloudWatch log group per Lambda, JSON format, saved Logs Insights queries | 30 days, level `INFO` (variable) |
 | Terraform state | S3 bucket (from `infra/bootstrap/`) | Private, versioned, encrypted, lock file |
 | Deploys | IAM OIDC provider + role for GitHub Actions | Trusted only by this repository |
 
@@ -100,7 +100,7 @@ flowchart TB
         Store["testers store (DynamoDB)"]
         Pw["password hashing (scrypt)"]
         Jwt["tester tokens (HMAC-SHA256)"]
-        Log["log (no bodies, no secrets)"]
+        Log["log: JSON, request ID, field allowlist"]
     end
     proxy --> shared
     admin --> shared
@@ -127,7 +127,7 @@ flowchart TB
 | `POST /ai/claude/v1/messages` | Bearer token | Forwards to Anthropic with `x-api-key` and `anthropic-version` |
 | `POST /ai/openai/v1/responses` | Bearer token | Forwards to OpenAI with `Authorization: Bearer <key>` |
 
-Errors are JSON `{error, reason?}`: 400 bad request, 401 no, bad or expired token, 403 tester disabled, 404 unknown path or model not on the allowlist, 413 body over 6 MB, 429 limit reached (`reason`: `daily` or `monthly`), 502 provider unreachable, 503 no key saved for that provider. A provider's own error status and body are passed through unchanged.
+Every response carries `x-request-id` (the app's own if it sent one); it is the key to the logs. Errors are JSON `{error, reason?, requestId}`: 400 bad request, 401 no, bad or expired token, 403 tester disabled, 404 unknown path or model not on the allowlist, 413 body over 6 MB, 429 limit reached (`reason`: `daily` or `monthly`), 502 provider unreachable, 503 no key saved for that provider. A provider's own error status and body are passed through unchanged.
 
 The request body goes to the provider unchanged; only the auth header changes. The app's providers therefore keep their request code (only the base address and auth header change). Models are checked against an allowlist (Terraform variable `allowed_models`) taken from the app's `ModelCatalog`.
 
@@ -176,7 +176,7 @@ One DynamoDB table, `engapp-testers`, partition key `pk`, sort key `sk`.
 - **Transport:** Function URLs are HTTPS only. The admin page and its API share one address, so no CORS is opened.
 - **Blast radius:** least-privilege roles per Lambda; only allowlisted models; reserved concurrency on `ai-proxy`; per-tester limits.
 - **Deploys:** GitHub Actions through OIDC, trusted only by this repository. No AWS access keys stored anywhere.
-- **Logs:** method, path, status, tester, provider, model, duration. Never request or reply bodies, passwords, tokens or keys. Kept 7 days.
+- **Logs:** structured JSON with a request ID per call and an admin audit trail ([LOGGING.md](LOGGING.md)). An allowlist of fields: never request or reply bodies, passwords, tokens or keys. Kept 30 days.
 - **Privacy:** no chat text is stored. The proxy carries only what the app already sends to a provider; the app's Hybrid mode still never sends audio.
 
 ## 7. Cost (a few testers)
@@ -189,7 +189,7 @@ One DynamoDB table, `engapp-testers`, partition key `pk`, sort key `sk`.
 | Parameter Store, standard SecureString | $0 |
 | Cognito Lite, one user | $0 |
 | S3 Terraform state | under $0.01 |
-| CloudWatch Logs, 7 days | about $0 |
+| CloudWatch Logs, 30 days (within the free 5 GB a month) | about $0 |
 | **AWS total** | **about $0** |
 
 The AI providers' charges are the real cost; the per-tester limits cap them. No budget alarm for now (owner's choice, 2026-12-21).
@@ -211,7 +211,7 @@ infra/
 .github/workflows/
   ci.yml          pull requests: npm test, build, terraform fmt/validate/plan
   deploy.yml      main: build, terraform apply, smoke check of /health
-docs/             ARCHITECTURE.md (this), SEQUENCES.md, DEPLOYMENT.md
+docs/             ARCHITECTURE.md (this), SEQUENCES.md, DEPLOYMENT.md, LOGGING.md
 stories/          backlog and one file per story
 plans/            one plan per story and PROGRESS.md
 ```
@@ -241,3 +241,4 @@ Anything else needs the owner's approval first.
 | 2026-12-21 | Own repository (`engapp-backend`) with its own docs, stories and plans; app-side stories stay in the EngApp repository. |
 | 2026-12-21 | All three providers from the start; default limits 300 a day, 3,000 a month per tester. |
 | 2026-12-21 | No budget alarm for now. |
+| 2026-12-21 | Structured JSON logs with a request ID returned to the app, an allowlist of log fields, an admin audit trail, saved Logs Insights queries, 30 days' retention ([LOGGING.md](LOGGING.md)). |

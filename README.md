@@ -25,6 +25,7 @@ flowchart LR
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Glossary, components, IAM, API, data model, security, cost, layout, tools, decisions log |
 | [docs/SEQUENCES.md](docs/SEQUENCES.md) | Every flow as a sequence diagram: set-up, deploys, admin sign-in, testers, keys, app sign-in, streaming, limits, expired tokens |
 | [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | One-time bootstrap, deploying, everyday operations, troubleshooting |
+| [docs/LOGGING.md](docs/LOGGING.md) | Log format, events, request IDs, saved queries: how to investigate a problem |
 | [stories/BACKLOG.md](stories/BACKLOG.md) | The stories in build order |
 | [plans/PROGRESS.md](plans/PROGRESS.md) | What is built |
 | [CLAUDE.md](CLAUDE.md) | Rules for AI coding agents working here |
@@ -35,7 +36,7 @@ flowchart LR
 backend/     Lambda code (TypeScript, Node.js 22): ai-proxy and admin
 infra/       Terraform for every AWS resource; infra/bootstrap/ runs once
 .github/     CI on pull requests, deploy on main
-docs/        architecture, sequences, deployment
+docs/        architecture, sequences, deployment, logging
 stories/     backlog and one file per story
 plans/       one plan per story, PROGRESS.md
 ```

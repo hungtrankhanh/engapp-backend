@@ -36,6 +36,7 @@ AI calls need to know which tester is calling, without sending the password ever
 - [ ] Given 5 wrong passwords in a row, then the 6th try, even with the right password, gets 423 for 15 minutes
 - [ ] Given a disabled tester, then sign-in gets 403
 - [ ] Given a token, when the tester is disabled or 24 hours pass, then the token check refuses it
+- [ ] Given each sign-in result, then a `login.success`, `login.failed` (with `reason`) or `login.locked` line is logged, never with the password
 
 ## Technical notes
 

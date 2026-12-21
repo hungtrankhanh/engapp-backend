@@ -35,6 +35,7 @@ Every earlier story is proven with mocks; this one proves the real thing once th
 - [ ] Given a tester in the app (EngApp BE-08 and BE-09), when they chat with Mia, then the reply streams through the server and the admin page shows their request count
 - [ ] Given a tester is disabled in the admin page, then their next AI call in the app falls back to on-device
 - [ ] Given the repository, Terraform state and logs, then none contains an AI key, password or token
+- [ ] Given a request ID from the app, when I run the saved query `engapp/one-request`, then I see every line of that request
 
 ## Technical notes
 

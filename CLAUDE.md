@@ -5,6 +5,7 @@ This repository is the AWS backend for the EngApp iPhone and iPad app: an AI pro
 - `docs/ARCHITECTURE.md`: components, IAM, API, data model, security, tools, decisions log
 - `docs/SEQUENCES.md`: every flow step by step
 - `docs/DEPLOYMENT.md`: bootstrap, deploys, operations
+- `docs/LOGGING.md`: log format, events, request IDs, saved queries
 - `stories/BACKLOG.md`: the stories in build order. Work one story at a time; build only its Scope and prove its Acceptance criteria
 - `plans/`: one plan per story and `plans/PROGRESS.md` (rules in `plans/README.md`)
 
@@ -36,7 +37,7 @@ A criterion that needs the real AWS account is a recorded manual check; until th
 ## Security rules
 
 - Secrets (AI keys, the token-signing key, passwords, tokens) never go in this repository, Terraform state, logs, test fixtures or a response. AI keys live only in Parameter Store; Terraform creates their parameters with a placeholder and ignores value changes; the signing key uses write-only arguments.
-- Never log request or reply bodies. Log method, path, status, tester, provider, model and duration only.
+- Log only through `backend/src/shared/log.ts`: structured JSON, one `requestId` per request (returned as `x-request-id`), only the allowlisted fields and the events in `docs/LOGGING.md`. Every new path or failure gets an event with a `reason` code; every admin change gets an audit event. Never log bodies, passwords, hashes, tokens, keys or the `Authorization` header.
 - Tester passwords: scrypt hashes, constant-time comparison, the same error for a wrong username and a wrong password.
 - Every admin `/api` call verifies the Cognito access token; every proxy `/ai` call verifies the tester token, the tester's status and `tokenVersion`.
 - Only allowlisted models are forwarded. Request bodies pass through unchanged except the auth header.

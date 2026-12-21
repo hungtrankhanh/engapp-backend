@@ -34,6 +34,7 @@ Without limits one tester or a leaked password could spend the whole AI budget.
 - [ ] Given two requests at the same time at the last allowed slot, then only one is forwarded
 - [ ] Given I change a tester's limits in the admin page, then the next request uses them
 - [ ] Given the admin list, then it shows each tester's requests today and this month
+- [ ] Given a limit is reached, then `ai.refused` is logged with `daily_limit` or `monthly_limit`; a limits change logs `admin.limits_changed`
 
 ## Technical notes
 

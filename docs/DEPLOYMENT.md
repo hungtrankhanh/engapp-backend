@@ -64,7 +64,9 @@ terraform output      # ai_proxy_url, admin_url, cognito_login_url
 | Change a tester's limits | Admin page > Limits |
 | Change an AI key | Admin page > Keys > paste, Save (live within 5 minutes) |
 | Change default limits, allowed models, memory, timeouts | Edit the Terraform variable, pull request, merge |
-| See what happened | CloudWatch Logs `/aws/lambda/engapp-ai-proxy` and `/aws/lambda/engapp-admin` (7 days); `aws logs tail` from the Mac |
+| Investigate a problem | Get the request ID (the app shows it under an error's details) or a time and tester; run the saved Logs Insights query `engapp/one-request` or `engapp/tester-activity`; see [LOGGING.md](LOGGING.md) |
+| Watch live | `aws logs tail /aws/lambda/engapp-ai-proxy --follow --format short` |
+| More detail for a while | Terraform variable `log_level = "DEBUG"`, merge; set back to `INFO` afterwards |
 | Remove everything | `terraform destroy` in `infra/`, then in `infra/bootstrap/` (empty the state bucket first) |
 
 ## 6. If something goes wrong
@@ -74,5 +76,6 @@ terraform output      # ai_proxy_url, admin_url, cognito_login_url
 | Pull request shows no plan | GitHub variables missing, or the deploy role's trust doesn't match the repository name |
 | Apply waits for a lock | Another run is applying; the S3 lock file clears when it ends |
 | App gets 503 for one provider | No key saved for that provider |
-| App gets 429 | Tester reached the daily or monthly limit |
+| App gets 429 | Tester reached the daily or monthly limit (`engapp/refusals`) |
+| Slow replies | `engapp/slow-replies`: compare `firstByteMs` (provider) with `coldStart` (Lambda start-up) |
 | Admin page says not signed in after sign-in | The Cognito callback URL doesn't match `admin_url` (Terraform sets it; re-apply) |

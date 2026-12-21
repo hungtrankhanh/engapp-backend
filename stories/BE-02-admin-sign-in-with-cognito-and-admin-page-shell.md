@@ -20,7 +20,7 @@ The admin page changes who may spend the AI keys; it must be locked properly.
 ## Scope
 
 - Cognito user pool: no self sign-up, MFA required (authenticator app), one admin user from `admin_email`, managed login page, app client with code flow and PKCE
-- Lambda `admin` with its own IAM role, Function URL (buffered) and logs
+- Lambda `admin` with its own IAM role, Function URL (buffered) and logs (same logger and settings as `ai-proxy`)
 - `GET /` serves the admin page (one HTML file with inline CSS and JavaScript): Sign in, Sign out, an empty testers area
 - Every `/api/*` request checks the Cognito access token (`aws-jwt-verify`); `GET /api/me` returns the signed-in email to prove it
 
@@ -33,7 +33,7 @@ The admin page changes who may spend the AI keys; it must be locked properly.
 
 - [ ] Given I open the admin URL and I'm not signed in, then I see only a Sign in button
 - [ ] Given I sign in with my password and MFA code, then the page shows my email and Sign out
-- [ ] Given a request to `/api/*` without a valid Cognito token, then it gets 401
+- [ ] Given a request to `/api/*` without a valid Cognito token, then it gets 401 and an `admin.denied` log line with the reason
 - [ ] Given the first deploy, then Cognito emails a temporary password to `admin_email` and asks for a new one and MFA set-up at first sign-in
 
 ## Technical notes

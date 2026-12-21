@@ -37,6 +37,7 @@ Testers need an account before they can sign in from the app.
 - [ ] Given I disable `lan`, then the list shows disabled; enabling turns it back on
 - [ ] Given I delete `lan`, then the tester and their usage items are gone
 - [ ] Given any tester, then no response or log contains a password hash or a plain password except the one-time reply
+- [ ] Given any of these actions, then an audit log line (`admin.tester_created`, `…_disabled`, `…_enabled`, `admin.password_reset`, `admin.tester_deleted`) records the admin and the tester
 
 ## Technical notes
 

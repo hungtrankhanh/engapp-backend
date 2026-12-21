@@ -22,7 +22,9 @@ Every later story adds resources; they need state, a deploy role and a pipeline 
 - `infra/bootstrap/`: private, versioned, encrypted S3 bucket for Terraform state; GitHub OIDC provider and a deploy role trusted only by the `engapp-backend` repository's `main` branch and pull requests
 - `infra/`: providers, S3 backend with state locking (`use_lockfile`), variables with placeholders and `terraform.tfvars.example` (account, region, repository, bucket, admin email, Cognito prefix)
 - `backend/`: TypeScript project (esbuild, Vitest) with an `ai-proxy` Lambda that answers `GET /health` with `ok`
-- Lambda `ai-proxy` (nodejs22.x, arm64, 256 MB), its Function URL (response streaming), IAM role and a log group kept 7 days
+- Lambda `ai-proxy` (nodejs22.x, arm64, 256 MB), its Function URL (response streaming), IAM role and a log group kept 30 days (variable), JSON log format and level from the `log_level` variable
+- Shared logger `backend/src/shared/log.ts` per `docs/LOGGING.md`: JSON lines, request ID (the caller's `x-request-id` or the Lambda's), field allowlist, `x-request-id` on every response
+- Saved Logs Insights queries from `docs/LOGGING.md` §5 (`aws_cloudwatch_query_definition`)
 - `.github/workflows/ci.yml` (pull requests: `npm test`, build, `terraform fmt -check`, `validate`, `plan`) and `deploy.yml` (`main`: build, `terraform apply`, `GET /health`)
 - `docs/DEPLOYMENT.md` brought in line with what was built (bootstrap apply, repository variables)
 
@@ -37,6 +39,7 @@ Every later story adds resources; they need state, a deploy role and a pipeline 
 - [ ] Given a pull request that changes `infra/`, then the workflow shows the Terraform plan and fails on unformatted or invalid Terraform
 - [ ] Given the deploy finished, when I call `GET /health` on the `ai-proxy` URL, then it answers `ok`
 - [ ] Given the repository, then it contains no AWS account secret, access key or real account ID outside the placeholders file the owner fills
+- [ ] Given any request, then the response has an `x-request-id` and the log lines of that request carry the same ID, as JSON with only allowlisted fields
 
 ## Technical notes
 
@@ -50,6 +53,7 @@ Every later story adds resources; they need state, a deploy role and a pipeline 
 ## Tests
 
 - Vitest: `/health` answers `ok`; an unknown path answers 404
+- Vitest: the logger drops fields not on the allowlist, reuses the caller's request ID, and never writes an `Authorization` header or a body
 - CI: `terraform fmt -check`, `validate`
 - Manual after the first deploy: `curl` `/health`
 
