@@ -111,7 +111,7 @@ flowchart TB
 | Role | DynamoDB `engapp-testers` | Parameter Store | Other |
 | --- | --- | --- | --- |
 | `ai-proxy` | `GetItem`, `UpdateItem` | `GetParameter` on `/engapp/keys/*` and `/engapp/token-signing-key` (with decryption) | Its own log group |
-| `admin` | `GetItem`, `PutItem`, `UpdateItem`, `DeleteItem`, `Query`, `Scan` | `PutParameter` and `DescribeParameters` on `/engapp/keys/*` (no `GetParameter`) | Its own log group |
+| `admin` | `GetItem`, `PutItem`, `UpdateItem`, `DeleteItem`, `Query`, `Scan` | `PutParameter` and `DescribeParameters` on `/engapp/keys/*` (no `GetParameter`); `GetParameter` on `/engapp/admin/config` | Its own log group |
 | GitHub deploy | Manage the resources in `infra/` | Manage the parameters (not read their values) | Read and write the state bucket |
 
 ## 4. API
@@ -172,7 +172,7 @@ One DynamoDB table, `engapp-testers`, partition key `pk`, sort key `sk`.
 - **Keys:** only in Parameter Store (SecureString). Never in the app, this repository, Terraform state, logs or a response. Terraform does not manage the key parameters (it would read their values into state); the admin Lambda creates each one on its first save, and Terraform only grants access to the `/engapp/keys/*` path. The admin role can write keys but not read them.
 - **Token-signing key:** created by Terraform with write-only arguments (Terraform 1.11+), so its value never lands in state.
 - **Tester passwords:** 20 random characters from the admin page, stored only as scrypt hashes, compared in constant time. Five wrong in a row lock the tester for 15 minutes. Wrong username and wrong password give the same answer.
-- **Admin:** Cognito, MFA required, no self sign-up, one user. Every admin API call checks the access token's signature, issuer, client and expiry (`aws-jwt-verify`).
+- **Admin:** Cognito (Lite tier, classic hosted sign-in page), MFA required (authenticator app), no self sign-up, one user whose username is `admin_email`. The page uses the code flow with PKCE and keeps the 1-hour access token in `sessionStorage` only. Every admin API call checks the token's signature, issuer, app client, `token_use` and expiry (`aws-jwt-verify`). The page is served with a strict Content-Security-Policy (per-response nonce, no framing), `no-store` and `no-referrer`.
 - **Transport:** Function URLs are HTTPS only. The admin page and its API share one address, so no CORS is opened.
 - **Blast radius:** least-privilege roles per Lambda; only allowlisted models; reserved concurrency on `ai-proxy`; per-tester limits.
 - **Deploys:** GitHub Actions through OIDC, trusted only by this repository. No AWS access keys stored anywhere.
@@ -246,3 +246,5 @@ Anything else needs the owner's approval first.
 | 2026-12-21 | BE-01: two GitHub deploy roles. `engapp-github-plan` (pull requests, read-only, no state lock) and `engapp-github-apply` (`main` only, may change only `engapp-*` resources). Neither can read `/engapp/keys/*`. |
 | 2026-12-21 | BE-01: the logger writes flat JSON lines to stdout and Lambda keeps the Text log format; Lambda's JSON format would nest our fields under `message`. |
 | 2026-12-21 | BE-01: AI key parameters are created by the admin Lambda, not Terraform, so key values can never enter Terraform state (changes BE-04's scope). |
+| 2026-12-21 | BE-02: the admin page's settings (pool ID, app client ID, sign-in domain; none secret) are a plain String parameter `/engapp/admin/config` that the admin Lambda reads and caches for 5 minutes. The app client needs the Lambda's URL, so passing its ID as an environment variable would be a Terraform dependency loop. |
+| 2026-12-21 | BE-02: Cognito Lite tier with the classic hosted sign-in page ($0 for one admin); the admin's username is the admin email, so the access token names the admin without an extra call. |

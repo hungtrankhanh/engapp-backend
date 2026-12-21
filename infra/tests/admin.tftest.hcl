@@ -1,0 +1,140 @@
+# Admin sign-in (Cognito) and the admin Lambda, applied against a mocked AWS provider.
+mock_provider "aws" {
+  mock_resource "aws_iam_role" {
+    defaults = { arn = "arn:aws:iam::123456789012:role/engapp-lambda-admin" }
+  }
+  mock_resource "aws_cloudwatch_log_group" {
+    defaults = { arn = "arn:aws:logs:ap-southeast-1:123456789012:log-group:/aws/lambda/engapp-admin" }
+  }
+  mock_resource "aws_lambda_function" {
+    defaults = { arn = "arn:aws:lambda:ap-southeast-1:123456789012:function:engapp-admin" }
+  }
+  mock_resource "aws_lambda_function_url" {
+    defaults = { function_url = "https://abc123.lambda-url.ap-southeast-1.on.aws/" }
+  }
+  mock_resource "aws_ssm_parameter" {
+    defaults = { arn = "arn:aws:ssm:ap-southeast-1:123456789012:parameter/engapp/admin/config" }
+  }
+  mock_resource "aws_cognito_user_pool" {
+    defaults = { id = "ap-southeast-1_TestPool1", arn = "arn:aws:cognito-idp:ap-southeast-1:123456789012:userpool/ap-southeast-1_TestPool1" }
+  }
+}
+mock_provider "archive" {}
+
+variables {
+  aws_account_id        = "123456789012"
+  admin_email           = "owner@example.com"
+  cognito_domain_prefix = "engapp-admin-x7k2"
+}
+
+run "pool_allows_no_self_sign_up_and_requires_authenticator_mfa" {
+  command = apply
+
+  assert {
+    condition     = aws_cognito_user_pool.admin.mfa_configuration == "ON" && aws_cognito_user_pool.admin.software_token_mfa_configuration[0].enabled
+    error_message = "MFA must be required, with an authenticator app"
+  }
+  assert {
+    condition     = aws_cognito_user_pool.admin.admin_create_user_config[0].allow_admin_create_user_only
+    error_message = "Nobody may sign themselves up"
+  }
+  assert {
+    condition     = aws_cognito_user_pool.admin.user_pool_tier == "LITE" && aws_cognito_user_pool.admin.deletion_protection == "ACTIVE"
+    error_message = "Lite tier ($0 at one admin) with deletion protection"
+  }
+  assert {
+    condition     = aws_cognito_user_pool.admin.password_policy[0].minimum_length >= 14
+    error_message = "Admin passwords must be at least 14 characters"
+  }
+}
+
+run "admin_user_is_the_admin_email_and_gets_the_temporary_password_by_email" {
+  command = apply
+
+  assert {
+    condition     = aws_cognito_user.admin.username == "owner@example.com" && aws_cognito_user.admin.attributes["email"] == "owner@example.com"
+    error_message = "The admin's username and email must be admin_email"
+  }
+  assert {
+    condition     = aws_cognito_user.admin.desired_delivery_mediums == toset(["EMAIL"])
+    error_message = "The temporary password must go by email"
+  }
+  assert {
+    condition     = strcontains(aws_cognito_user_pool.admin.admin_create_user_config[0].invite_message_template[0].email_message, "https://abc123.lambda-url.ap-southeast-1.on.aws/")
+    error_message = "The invitation must name the admin page's address"
+  }
+}
+
+run "app_client_uses_the_code_flow_without_a_secret_and_returns_to_the_admin_url" {
+  command = apply
+
+  assert {
+    condition     = !aws_cognito_user_pool_client.admin.generate_secret && aws_cognito_user_pool_client.admin.allowed_oauth_flows == toset(["code"])
+    error_message = "Browser client: code flow (with PKCE), no client secret"
+  }
+  assert {
+    condition = (aws_cognito_user_pool_client.admin.callback_urls == toset(["https://abc123.lambda-url.ap-southeast-1.on.aws/"]) &&
+    aws_cognito_user_pool_client.admin.logout_urls == toset(["https://abc123.lambda-url.ap-southeast-1.on.aws/"]))
+    error_message = "Sign-in and sign-out must return only to the admin page"
+  }
+  assert {
+    condition     = aws_cognito_user_pool_client.admin.access_token_validity == 1 && aws_cognito_user_pool_client.admin.token_validity_units[0].access_token == "hours"
+    error_message = "Access tokens must last one hour"
+  }
+  assert {
+    condition     = aws_cognito_user_pool_domain.admin.domain == "engapp-admin-x7k2"
+    error_message = "Hosted sign-in domain comes from cognito_domain_prefix"
+  }
+}
+
+run "admin_lambda_may_read_only_its_config_parameter" {
+  command = apply
+
+  assert {
+    condition     = module.admin.function_name == "engapp-admin" && output.admin_url == "https://abc123.lambda-url.ap-southeast-1.on.aws/"
+    error_message = "engapp-admin, with its URL as admin_url"
+  }
+  assert {
+    condition = (jsondecode(aws_iam_role_policy.admin_config.policy).Statement[0].Action == "ssm:GetParameter" &&
+    jsondecode(aws_iam_role_policy.admin_config.policy).Statement[0].Resource == "arn:aws:ssm:ap-southeast-1:123456789012:parameter/engapp/admin/config")
+    error_message = "The admin Lambda may read only /engapp/admin/config"
+  }
+}
+
+run "config_parameter_is_a_plain_string_holding_no_secret" {
+  command = apply
+
+  assert {
+    condition     = aws_ssm_parameter.admin_config.name == "/engapp/admin/config" && aws_ssm_parameter.admin_config.type == "String"
+    error_message = "Plain String parameter at /engapp/admin/config"
+  }
+  assert {
+    condition     = keys(jsondecode(aws_ssm_parameter.admin_config.value)) == ["clientId", "domain", "region", "userPoolId"]
+    error_message = "Only the pool, client, domain and region (none secret)"
+  }
+  assert {
+    condition     = jsondecode(aws_ssm_parameter.admin_config.value).domain == "https://engapp-admin-x7k2.auth.ap-southeast-1.amazoncognito.com"
+    error_message = "The hosted sign-in address"
+  }
+}
+
+run "admin_logs_are_in_the_saved_queries" {
+  command = apply
+
+  assert {
+    condition     = alltrue([for q in aws_cloudwatch_query_definition.this : contains(q.log_group_names, "/aws/lambda/engapp-admin")])
+    error_message = "Every saved query must also search the admin logs"
+  }
+}
+
+run "admin_email_must_be_an_email" {
+  command = plan
+  variables { admin_email = "<your email>" }
+  expect_failures = [var.admin_email]
+}
+
+run "cognito_prefix_must_be_lower_case_without_reserved_words" {
+  command = plan
+  variables { cognito_domain_prefix = "EngApp-Cognito" }
+  expect_failures = [var.cognito_domain_prefix]
+}

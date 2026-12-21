@@ -146,7 +146,7 @@ resource "aws_iam_role_policy" "apply_deny_secrets" {
   policy = local.deny_secrets
 }
 
-# Later stories add DynamoDB, Cognito and Parameter Store statements here.
+# Later stories add DynamoDB and key-parameter statements here.
 resource "aws_iam_role_policy" "apply" {
   name = "manage-engapp"
   role = aws_iam_role.apply.id
@@ -199,6 +199,21 @@ resource "aws_iam_role_policy" "apply" {
           "arn:aws:logs:${local.region}:${local.account}:log-group:/aws/lambda/engapp-*",
           "arn:aws:logs:${local.region}:${local.account}:log-group:/aws/lambda/engapp-*:*",
         ]
+      },
+      {
+        Sid       = "Cognito" # user pools have generated IDs; this account and region only
+        Effect    = "Allow"
+        Action    = "cognito-idp:*"
+        Resource  = "*"
+        Condition = { StringEquals = { "aws:RequestedRegion" = local.region } }
+      },
+      {
+        Sid    = "AdminParameters"
+        Effect = "Allow"
+        Action = [
+          "ssm:PutParameter", "ssm:DeleteParameter", "ssm:AddTagsToResource", "ssm:RemoveTagsFromResource",
+        ]
+        Resource = "arn:aws:ssm:${local.region}:${local.account}:parameter/engapp/admin/*"
       },
       {
         Sid      = "SavedQueries" # no resource-level permissions for query definitions

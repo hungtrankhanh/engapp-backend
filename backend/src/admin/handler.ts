@@ -1,0 +1,11 @@
+// Lambda entry point for the admin page and its API.
+import { serve } from "../shared/http";
+import { cachedParameter } from "../shared/params";
+import { lambdaHandler } from "../shared/stream";
+import type { AdminConfig } from "./auth";
+import { createRoute } from "./routes";
+
+const configText = cachedParameter(process.env["ADMIN_CONFIG_PARAMETER"] ?? "/engapp/admin/config");
+const config = async (): Promise<AdminConfig> => JSON.parse(await configText()) as AdminConfig;
+
+export const handler = lambdaHandler(serve("admin", createRoute({ config }), { level: process.env["LOG_LEVEL"] }));

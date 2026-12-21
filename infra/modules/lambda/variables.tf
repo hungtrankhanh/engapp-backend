@@ -28,6 +28,12 @@ variable "memory_mb" {
   default     = 256
 }
 
+variable "environment" {
+  description = "Extra environment variables (names of parameters, never their values)."
+  type        = map(string)
+  default     = {}
+}
+
 variable "log_level" {
   description = "Application log level (LOG_LEVEL)."
   type        = string

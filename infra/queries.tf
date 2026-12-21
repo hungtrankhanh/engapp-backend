@@ -1,6 +1,6 @@
-# Saved Logs Insights queries (docs/LOGGING.md §5). BE-02 adds the admin log group to each.
+# Saved Logs Insights queries (docs/LOGGING.md §5), each over both Lambdas' logs.
 locals {
-  log_groups = [module.ai_proxy.log_group_name]
+  log_groups = [module.ai_proxy.log_group_name, module.admin.log_group_name]
 
   queries = {
     "one-request"      = <<-Q

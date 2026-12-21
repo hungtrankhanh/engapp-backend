@@ -3,7 +3,9 @@ mock_provider "aws" {}
 mock_provider "archive" {}
 
 variables {
-  aws_account_id = "123456789012"
+  aws_account_id        = "123456789012"
+  admin_email           = "owner@example.com"
+  cognito_domain_prefix = "engapp-admin-x7k2"
 }
 
 run "defaults_plan_with_seven_saved_queries" {

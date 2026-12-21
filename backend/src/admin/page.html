@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>EngApp admin</title>
+<style nonce="__NONCE__">
+  :root { color-scheme: light dark; --accent: #0b7a75; --muted: #6b7280; --line: #d1d5db; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+           padding: 0.75rem 1.25rem; border-bottom: 1px solid var(--line); }
+  h1 { font-size: 1.125rem; margin: 0; }
+  main { max-width: 56rem; margin: 0 auto; padding: 1.5rem 1.25rem; }
+  button { font: inherit; padding: 0.5rem 1rem; min-height: 44px; border-radius: 8px; cursor: pointer;
+           border: 1px solid var(--accent); background: var(--accent); color: #fff; }
+  button.secondary { background: transparent; color: inherit; border-color: var(--line); }
+  .muted { color: var(--muted); }
+  .account { display: flex; align-items: center; gap: 0.75rem; }
+  #message { color: #b91c1c; min-height: 1.5em; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<header>
+  <h1>EngApp admin</h1>
+  <div class="account" id="signed-in-bar" hidden>
+    <span id="email"></span>
+    <button type="button" class="secondary" id="sign-out">Sign out</button>
+  </div>
+</header>
+<main>
+  <p id="message" role="alert"></p>
+
+  <section id="signed-out" hidden>
+    <p>Sign in with your admin email, password and authenticator code.</p>
+    <button type="button" id="sign-in">Sign in</button>
+  </section>
+
+  <section id="signed-in" hidden>
+    <h2>Testers</h2>
+    <div id="testers"><p class="muted">No testers yet.</p></div>
+  </section>
+</main>
+
+<script type="application/json" id="config">__CONFIG__</script>
+<script nonce="__NONCE__">
+"use strict";
+// Sign-in: Cognito's hosted page with the authorization code flow and PKCE. The access token is kept
+// in sessionStorage only (gone when the tab closes) and sent as a Bearer token to this page's /api.
+const config = JSON.parse(document.getElementById("config").textContent);
+const redirectUri = location.origin + "/";
+const store = sessionStorage;
+const $ = (id) => document.getElementById(id);
+
+function show(state, email) {
+  $("signed-out").hidden = state !== "out";
+  $("signed-in").hidden = state !== "in";
+  $("signed-in-bar").hidden = state !== "in";
+  $("email").textContent = email || "";
+}
+
+function base64url(bytes) {
+  return btoa(String.fromCharCode(...new Uint8Array(bytes)))
+    .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+async function signIn() {
+  const verifier = base64url(crypto.getRandomValues(new Uint8Array(32)));
+  const state = base64url(crypto.getRandomValues(new Uint8Array(16)));
+  const challenge = base64url(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)));
+  store.setItem("pkce", JSON.stringify({ verifier, state }));
+  const query = new URLSearchParams({
+    response_type: "code",
+    client_id: config.clientId,
+    redirect_uri: redirectUri,
+    scope: "openid email",
+    state,
+    code_challenge: challenge,
+    code_challenge_method: "S256",
+  });
+  location.assign(config.domain + "/oauth2/authorize?" + query);
+}
+
+async function finishSignIn(params) {
+  history.replaceState(null, "", "/");
+  const saved = JSON.parse(store.getItem("pkce") || "null");
+  store.removeItem("pkce");
+  if (!saved || params.get("state") !== saved.state) throw new Error("Sign-in expired. Try again.");
+  const response = await fetch(config.domain + "/oauth2/token", {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      grant_type: "authorization_code",
+      client_id: config.clientId,
+      code: params.get("code"),
+      redirect_uri: redirectUri,
+      code_verifier: saved.verifier,
+    }),
+  });
+  if (!response.ok) throw new Error("Sign-in failed. Try again.");
+  store.setItem("accessToken", (await response.json()).access_token);
+}
+
+async function api(path, options = {}) {
+  const response = await fetch(path, {
+    ...options,
+    headers: { ...options.headers, authorization: "Bearer " + store.getItem("accessToken") },
+  });
+  if (response.status === 401) {
+    store.removeItem("accessToken");
+    show("out");
+    throw new Error("You were signed out. Sign in again.");
+  }
+  if (!response.ok) {
+    throw new Error("Something went wrong (" + response.status + "). Request ID: " + response.headers.get("x-request-id"));
+  }
+  return response.json();
+}
+
+function signOut() {
+  store.clear();
+  location.assign(config.domain + "/logout?" + new URLSearchParams({ client_id: config.clientId, logout_uri: redirectUri }));
+}
+
+async function start() {
+  const params = new URLSearchParams(location.search);
+  try {
+    if (params.has("error")) {
+      history.replaceState(null, "", "/");
+      throw new Error("Sign-in was cancelled.");
+    }
+    if (params.has("code")) await finishSignIn(params);
+    if (!store.getItem("accessToken")) return show("out");
+    const me = await api("/api/me");
+    show("in", me.email);
+  } catch (error) {
+    show("out");
+    $("message").textContent = error.message;
+  }
+}
+
+$("sign-in").addEventListener("click", () => signIn().catch((error) => { $("message").textContent = error.message; }));
+$("sign-out").addEventListener("click", signOut);
+start();
+</script>
+</body>
+</html>

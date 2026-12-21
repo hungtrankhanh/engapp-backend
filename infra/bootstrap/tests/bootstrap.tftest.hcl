@@ -56,6 +56,20 @@ run "apply_role_cannot_manage_its_own_roles" {
   }
 }
 
+run "apply_role_may_manage_cognito_and_only_admin_parameters" {
+  command = apply
+
+  assert {
+    condition     = contains([for s in jsondecode(aws_iam_role_policy.apply.policy).Statement : s.Sid], "Cognito")
+    error_message = "The apply role must be able to manage the admin user pool"
+  }
+  assert {
+    condition = alltrue([for s in jsondecode(aws_iam_role_policy.apply.policy).Statement :
+    alltrue([for r in flatten([s.Resource]) : !strcontains(r, ":parameter/") || strcontains(r, ":parameter/engapp/admin/")])])
+    error_message = "The apply role may manage only /engapp/admin/* parameters"
+  }
+}
+
 run "state_bucket_is_private_versioned_encrypted_and_tls_only" {
   command = apply
 

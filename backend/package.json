@@ -13,8 +13,13 @@
   "devDependencies": {
     "@types/aws-lambda": "8.10.166",
     "@types/node": "22.20.8",
+    "aws-sdk-client-mock": "4.1.0",
     "esbuild": "0.28.2",
     "typescript": "7.1.2",
     "vitest": "5.1.2"
+  },
+  "dependencies": {
+    "@aws-sdk/client-ssm": "3.1194.0",
+    "aws-jwt-verify": "5.2.1"
   }
 }

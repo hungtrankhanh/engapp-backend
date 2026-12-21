@@ -52,7 +52,7 @@ resource "aws_lambda_function" "this" {
   timeout          = var.timeout_seconds
 
   environment {
-    variables = { LOG_LEVEL = var.log_level }
+    variables = merge(var.environment, { LOG_LEVEL = var.log_level })
   }
 
   # Our logger writes flat JSON lines itself (docs/LOGGING.md); Lambda's JSON format would nest them.

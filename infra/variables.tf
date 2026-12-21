@@ -13,6 +13,24 @@ variable "aws_region" {
   default     = "ap-southeast-1"
 }
 
+variable "admin_email" {
+  description = "The owner's email: the admin's username; Cognito sends the first temporary password here."
+  type        = string
+  validation {
+    condition     = can(regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$", var.admin_email))
+    error_message = "admin_email must be an email address."
+  }
+}
+
+variable "cognito_domain_prefix" {
+  description = "Prefix of the hosted sign-in address <prefix>.auth.<region>.amazoncognito.com; must be unused in the region."
+  type        = string
+  validation {
+    condition     = can(regex("^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$", var.cognito_domain_prefix)) && length(regexall("aws|amazon|cognito", var.cognito_domain_prefix)) == 0
+    error_message = "cognito_domain_prefix: lower-case letters, digits and dashes, without aws, amazon or cognito."
+  }
+}
+
 variable "log_level" {
   description = "Application log level: DEBUG while investigating, otherwise INFO (docs/LOGGING.md §4)."
   type        = string

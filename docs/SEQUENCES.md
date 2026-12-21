@@ -55,12 +55,14 @@ sequenceDiagram
     participant Page as Admin page (browser)
     participant Admin as admin Lambda
     participant Cognito
+    participant SSM as Parameter Store
 
     Owner->>Admin: GET https://<admin-url>/
-    Admin-->>Page: admin.html
+    Admin->>SSM: Read /engapp/admin/config (pool, client, domain; cached 5 min)
+    Admin-->>Page: admin page (settings filled in, strict CSP)
     Page-->>Owner: Sign in button
     Owner->>Page: Sign in
-    Page->>Cognito: Managed login (code flow, PKCE)
+    Page->>Cognito: Hosted sign-in page (code flow, PKCE)
     Owner->>Cognito: Email, password, MFA code
     Cognito-->>Page: Redirect back with a code
     Page->>Cognito: Exchange code for tokens

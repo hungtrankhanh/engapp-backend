@@ -2,7 +2,7 @@
 
 Everything in AWS comes from the Terraform code in `infra/`. Nobody creates or changes resources in the AWS console. Flows as diagrams: [SEQUENCES.md](SEQUENCES.md) §1 and §2.
 
-> Status: BE-01 built the state bucket, the deploy roles, the `ai-proxy` Lambda and both workflows. The admin, Cognito and DynamoDB parts arrive with BE-02 to BE-04.
+> Status: built so far: the state bucket, the deploy roles, both workflows (BE-01), the `ai-proxy` Lambda (`/health` only) and the admin sign-in with Cognito (BE-02). Testers, keys and AI forwarding arrive with BE-03 to BE-07.
 
 ## 1. What the owner provides (placeholders until then)
 
@@ -12,8 +12,8 @@ Everything in AWS comes from the Terraform code in `infra/`. Nobody creates or c
 | Region | `ap-southeast-1` | both tfvars, GitHub variable `AWS_REGION` |
 | GitHub repository | `hungtrankhanh/engapp-backend` | `infra/bootstrap/terraform.tfvars` (who may deploy) |
 | State bucket name | `engapp-tfstate-123456789012` | bootstrap tfvars, GitHub variable `TF_STATE_BUCKET` |
-| Admin email (from BE-02) | `owner@example.com` | GitHub variable `ADMIN_EMAIL` |
-| Cognito domain prefix (from BE-02) | `engapp-admin-x7k2` | GitHub variable `COGNITO_DOMAIN_PREFIX` |
+| Admin email | `owner@example.com` | `infra/terraform.tfvars`, GitHub variable `ADMIN_EMAIL` (your admin username; the first temporary password is emailed here) |
+| Cognito domain prefix | `engapp-admin-x7k2` | `infra/terraform.tfvars`, GitHub variable `COGNITO_DOMAIN_PREFIX` (any unused prefix: lower case, no `aws`, `amazon` or `cognito`) |
 
 None of these is a secret. Real `*.tfvars` files stay on the owner's Mac (`.gitignore`); only `*.tfvars.example` is committed.
 
@@ -42,7 +42,8 @@ Then in GitHub: repository Settings > Secrets and variables > Actions > **Variab
 | `AWS_ACCOUNT_ID` | Your 12-digit account ID |
 | `AWS_REGION` | `ap-southeast-1` |
 | `TF_STATE_BUCKET` | `state_bucket` output |
-| `ADMIN_EMAIL`, `COGNITO_DOMAIN_PREFIX` | From BE-02 |
+| `ADMIN_EMAIL` | Your email (the admin's username) |
+| `COGNITO_DOMAIN_PREFIX` | Your chosen prefix |
 
 Until `AWS_PLAN_ROLE_ARN` and `AWS_APPLY_ROLE_ARN` are set, the workflows run the tests and skip the plan and the deploy.
 
@@ -59,13 +60,17 @@ cd infra
 terraform init -backend-config="bucket=<state bucket>" -backend-config="region=<region>"
 terraform plan
 terraform apply       # terraform.tfvars is read automatically
-terraform output      # ai_proxy_url (admin_url and cognito_login_url from BE-02)
+terraform output      # ai_proxy_url, admin_url
 curl -i "$(terraform output -raw ai_proxy_url)health"   # 200, ok, x-request-id
 ```
 
 ## 4. After the first deploy
 
-1. Cognito emails the admin a temporary password. Open `admin_url`, sign in, set a new password and MFA (an authenticator app).
+1. **First admin sign-in.** Cognito emails `admin_email` a temporary password (valid 7 days) with the admin page's address. Open `admin_url`, click Sign in, enter your email and the temporary password, then:
+   - set a new password (at least 14 characters, with upper and lower case letters and a digit);
+   - scan the QR code with an authenticator app (Apple Passwords, Google Authenticator, 1Password…) and type its 6-digit code.
+   The page then shows your email and Sign out. From then on every sign-in asks for the password and a code. The access token lasts 1 hour and is kept only in that browser tab.
+   - Lost the email or it expired: change nothing in the console; `terraform apply -replace=aws_cognito_user.admin` sends a new one.
 2. In the admin page: save the AI keys you have (Gemini now; Claude and OpenAI when you get them).
 3. Create a tester for yourself and test: `curl` sign-in and `/health` (commands in BE-10), then the app.
 4. Put `ai_proxy_url` in the app's `ModelCatalog` (app story BE-08).
@@ -97,3 +102,6 @@ curl -i "$(terraform output -raw ai_proxy_url)health"   # 200, ok, x-request-id
 | App gets 429 | Tester reached the daily or monthly limit (`engapp/refusals`) |
 | Slow replies | `engapp/slow-replies`: compare `firstByteMs` (provider) with `coldStart` (Lambda start-up) |
 | Admin page says not signed in after sign-in | The Cognito callback URL doesn't match `admin_url` (Terraform sets it; re-apply) |
+| First deploy fails on the Cognito domain | The `cognito_domain_prefix` is already used by another AWS customer: choose another, update the variable, re-run |
+| Admin API answers 401 | `engapp/refusals`: `admin.denied` with `no_token`, `bad_token` or `expired`; sign in again |
+| Admin page or API answers 500 | `engapp/errors-24h`: usually `/engapp/admin/config` unreadable (re-apply) |

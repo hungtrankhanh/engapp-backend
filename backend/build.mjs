@@ -1,7 +1,7 @@
 // Bundles each Lambda into one ES module for Terraform to zip (infra/modules/lambda).
 import { build } from "esbuild";
 
-const lambdas = ["proxy"];
+const lambdas = ["proxy", "admin"];
 
 await Promise.all(
   lambdas.map((name) =>
@@ -15,6 +15,7 @@ await Promise.all(
       minify: true,
       sourcemap: false,
       legalComments: "none",
+      loader: { ".html": "text" },
       logLevel: "warning",
     }),
   ),

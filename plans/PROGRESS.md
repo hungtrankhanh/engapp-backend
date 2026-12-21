@@ -9,7 +9,7 @@ Every story in build order. Update a row whenever its plan changes status (rules
 | # | Story | Title | Est. | Plan | Status | Planned | Done | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 1 | [BE-01](../stories/BE-01-terraform-foundation-and-deploy-pipeline.md) | Terraform foundation and deploy pipeline | 2 | [plan](BE-01-plan.md) | Green | 2026-12-21 | | Done after the first deploy |
-| 2 | [BE-02](../stories/BE-02-admin-sign-in-with-cognito-and-admin-page-shell.md) | Admin sign-in with Cognito and the admin page shell | 2 | [plan](BE-02-plan.md) | Planned | 2026-12-21 | | |
+| 2 | [BE-02](../stories/BE-02-admin-sign-in-with-cognito-and-admin-page-shell.md) | Admin sign-in with Cognito and the admin page shell | 2 | [plan](BE-02-plan.md) | Green | 2026-12-21 | | Done after the first deploy |
 | 3 | [BE-03](../stories/BE-03-admin-create-and-manage-testers.md) | Admin: create and manage testers | 2 | | Not started | | | |
 | 4 | [BE-04](../stories/BE-04-admin-set-the-ai-keys.md) | Admin: set the AI keys | 1 | | Not started | | | |
 | 5 | [BE-05](../stories/BE-05-tester-sign-in-and-tokens.md) | Tester sign-in and tokens | 2 | | Not started | | | |
