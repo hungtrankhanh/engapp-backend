@@ -1,0 +1,8 @@
+# Copy to terraform.tfvars (ignored by git) and fill in. None of these is a secret.
+# In GitHub Actions the same values come from repository variables as TF_VAR_* (docs/DEPLOYMENT.md).
+aws_account_id = "123456789012" # PLACEHOLDER: your 12-digit AWS account ID
+aws_region     = "ap-southeast-1"
+
+# Optional
+# log_level          = "INFO" # DEBUG while investigating, then back to INFO
+# log_retention_days = 30

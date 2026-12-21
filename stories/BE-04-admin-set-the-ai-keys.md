@@ -19,7 +19,7 @@ Keys change (new account, leaked key); changing one must be quick and safe.
 
 ## Scope
 
-- Terraform creates `/engapp/keys/gemini`, `/claude`, `/openai` as SecureString with a placeholder value and ignores later value changes
+- The admin Lambda creates `/engapp/keys/gemini`, `/claude`, `/openai` as SecureString on the first save (`PutParameter` with overwrite); Terraform never manages these parameters, so their values can't enter state (decided in BE-01)
 - `PUT /api/keys/{provider}` writes the key; the `admin` role may write but not read keys
 - `GET /api/keys`: for each provider, set or not set and when it changed (`DescribeParameters`, metadata only)
 - Admin page: one field per provider with Save and the set / not set marker

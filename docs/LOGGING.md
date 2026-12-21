@@ -25,7 +25,7 @@ To investigate: take the request ID from the app (or a time and a tester name), 
 
 ## 2. Format
 
-Lambda's JSON log format (Terraform `logging_config { log_format = "JSON" }`). Each line is one JSON object written by the shared logger (`backend/src/shared/log.ts`):
+Each line is one flat JSON object that the shared logger (`backend/src/shared/log.ts`) writes straight to stdout; Logs Insights discovers its fields automatically. The function keeps Lambda's Text log format (`logging_config { log_format = "Text" }`), because Lambda's JSON format would nest our fields under `message`. Lambda's own `START`, `END` and `REPORT` lines (duration, memory) stay as plain text, three per request.
 
 ```json
 {
@@ -86,6 +86,14 @@ Request or reply bodies (chat text, photos), passwords, password hashes, tokens,
 | `params.refreshed` | DEBUG | Which parameter names were re-read (never values) |
 | `unhandled` | ERROR | `error` with stack |
 
+### Both Lambdas
+
+| Event | Level | Fields beyond the common ones |
+| --- | --- | --- |
+| `http.response` | INFO (2xx/3xx), WARN (4xx), ERROR (5xx) | `method`, `path`, `status`, `durationMs`, `coldStart` (first request after a start) |
+
+Every request ends with exactly one `http.response` line, written by the shared request handling (`backend/src/shared/http.ts`).
+
 ### admin (audit trail)
 
 Every change an admin makes is logged at `INFO` with `admin` and `target`, so you can always see who changed what and when:
@@ -102,7 +110,7 @@ Every change an admin makes is logged at `INFO` with `admin` and `target`, so yo
 | Setting | Value | Change it with |
 | --- | --- | --- |
 | Application log level | `INFO` | Terraform variable `log_level` (`DEBUG` while investigating, then back) |
-| Lambda's own system lines (start, end, report) | `WARN` | Terraform `logging_config` |
+| Lambda's own system lines (start, end, report) | Always written (Text format) | Not configurable in Text format; three short lines per request |
 | Retention | **30 days** | Terraform variable `log_retention_days` |
 
 30 days gives time to investigate a tester's report from last week. At a few testers it stays within the free 5 GB of log ingestion a month, so it costs about $0. `DEBUG` adds timings of each step and cache hits, still no bodies.

@@ -1,0 +1,35 @@
+# Shared by ci.yml and deploy.yml: install tools, test and build the Lambdas, check the Terraform.
+name: Build and check
+description: Node tests and build, Terraform fmt, validate and test (no AWS access needed)
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: 24
+        cache: npm
+        cache-dependency-path: backend/package-lock.json
+
+    - name: Backend tests and build
+      shell: bash
+      working-directory: backend
+      run: |
+        npm ci
+        npm run typecheck
+        npm test
+        npm run build
+
+    - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+      with:
+        terraform_version: 1.17.3
+        terraform_wrapper: false
+
+    - name: Terraform format, validate and test
+      shell: bash
+      run: |
+        terraform fmt -check -recursive infra
+        for dir in infra infra/bootstrap; do
+          terraform -chdir="$dir" init -backend=false -input=false
+          terraform -chdir="$dir" validate
+          terraform -chdir="$dir" test
+        done

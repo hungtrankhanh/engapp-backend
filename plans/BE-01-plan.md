@@ -1,7 +1,7 @@
 # BE-01 Terraform foundation and deploy pipeline: implementation plan
 
 - **Story:** [BE-01](../stories/BE-01-terraform-foundation-and-deploy-pipeline.md)
-- **Status:** Planned <!-- Planned → Red → Green → Done (or Blocked) -->
+- **Status:** Green <!-- Planned → Red → Green → Done (or Blocked) -->
 - **Branch:** `main` (local commits; the owner pushes)
 - **Planned:** 2026-12-21 · **Done:** —
 
@@ -72,26 +72,51 @@
 
 ## 2. Red (tests written, seen failing)
 
-- Date: —
-- Command: `cd backend && npm test`; `cd infra && terraform test`
-- Failing tests: —
+- Date: 2026-12-21
+- Command: `cd backend && npm test`; `terraform test` in `infra/` and `infra/bootstrap/`
+- Failing tests (and why):
+  - Backend, 30 of 30 failed with `not implemented`: the modules existed only as typed signatures, so the tests compiled (`tsc` clean) and failed on the missing behaviour. Includes every test in the table above (`GET /health answers 200 ok as plain text`, `an unknown path answers 404 JSON with the request ID`, the six unsafe-request-ID cases, `a thrown error answers 500 without the error text and logs unhandled`, `drops fields that are not on the allowlist`, `never writes an authorization header, body, password, token or key`, the seven LOG_LEVEL cases, `lambdaHandler passes status, headers and body to the response stream`).
+  - Terraform: `infra` failed with "Module not installed" (no `modules/lambda` yet); `infra/bootstrap` failed with "Reference to undeclared resource" for the roles, bucket and policies.
 
 ## 3. Green (implementation, all tests passing)
 
-- Date: —
-- Result: —
-- Refactor done: —
+- Date: 2026-12-21
+- Result: backend 30 passed, 0 failed (4 files); `tsc --noEmit` clean; build 2 KB bundle. Terraform: `fmt -check` clean, `validate` passes in both folders, `terraform test` 7 passed (`infra`) and 5 passed (`infra/bootstrap`), against mocked providers.
+- Bundle smoke test: the built `dist/proxy/index.mjs`, loaded the way the Lambda runtime loads it (fake `awslambda` global), answered `/health` with 200 `ok` and the caller's `x-request-id`, and an unknown path with 404 JSON; each wrote one `http.response` JSON line.
+- Refactor done: none needed. Two test fixes, not behaviour changes: a run-block name with spaces (invalid in HCL), and runs that assert on ARNs now use mocked `apply` with realistic mock ARNs, because ARNs are unknown at plan time.
 
 ## 4. What actually changed
 
 | File | Planned? | Note |
 | --- | --- | --- |
+| `backend/package.json`, `package-lock.json`, `tsconfig.json`, `vitest.config.ts`, `build.mjs` | yes | TypeScript 7.1, Vitest 5.1, esbuild 0.28, `@types/node` 22, `@types/aws-lambda` (all approved) |
+| `backend/src/shared/log.ts`, `http.ts`, `stream.ts` | yes | |
+| `backend/src/proxy/routes.ts`, `handler.ts` | yes | Routes split from the entry point so tests import them without the Lambda runtime |
+| `backend/test/helpers.ts`, `test/shared/*.test.ts`, `test/proxy/routes.test.ts` | yes | One shared helper for the log sink and fake events |
+| `infra/bootstrap/*.tf`, `terraform.tfvars.example`, `tests/bootstrap.tftest.hcl` | yes | Roles named `engapp-github-plan`/`-apply`, so the apply role (which manages `engapp-lambda-*`) can't change itself |
+| `infra/*.tf`, `modules/lambda/*.tf`, `tests/*.tftest.hcl`, `terraform.tfvars.example` | yes | `.terraform.lock.hcl` in both folders committed (pins provider hashes) |
+| `.github/actions/build/action.yml` | no | Shared steps of both workflows (tests, build, fmt, validate, `terraform test`), written once |
+| `.github/workflows/ci.yml`, `deploy.yml` | yes | Actions pinned to commit SHAs; plan in the run summary; deploy checks `/health` and `x-request-id` |
+| `.gitignore` | no | Ignores `infra/.build/` (the zips Terraform makes) |
+| `docs/ARCHITECTURE.md`, `docs/LOGGING.md`, `docs/DEPLOYMENT.md`, `docs/SEQUENCES.md` | yes (SEQUENCES no) | Runtime, roles, log format, key parameters, `http.response` event; the set-up diagram names both roles |
+| `CLAUDE.md`, `README.md`, `stories/BE-04-…md` | no | Same decisions where they were stated: Node 24, key parameters created by the admin Lambda |
 
 ## 5. Acceptance criteria
 
 | # | Criterion (short) | Proven by |
 | --- | --- | --- |
+| 1 | Merge to `main` applies via GitHub OIDC, no stored keys | `deploy.yml` (OIDC, apply role); bootstrap test `plan_role_trusts_only_pull_requests_and_apply_role_only_main`; **manual check after the first deploy (pending the owner's AWS account)** |
+| 2 | Pull request shows the plan, fails on bad Terraform | `ci.yml` (`fmt -check`, `validate`, `terraform test`, plan in summary); **manual check on the first pull request** |
+| 3 | `GET /health` on the deployed URL answers `ok` | test `GET /health answers 200 ok as plain text`; bundle smoke test; deploy step "Check /health"; **manual `curl` after the first deploy** |
+| 4 | No secret, access key or real account ID in the repo | Secret scan of every committed file (none; only the `123456789012` placeholder); `allowed_account_ids` guard; no AWS keys anywhere (OIDC) |
+| 5 | `x-request-id` on every response; that request's log lines carry it, JSON, allowlisted | tests `every response carries x-request-id`, `the request's log lines carry the same request ID as the response`, the unsafe-ID cases, `drops fields that are not on the allowlist`, `never writes an authorization header…`; deploy step checks the header |
+
+Green, not Done: criteria 1–3 need the first real deploy (plans/README.md).
 
 ## 6. Notes for later stories
 
-—
+- **New Lambda (BE-02):** add a `module "admin"` block (`invoke_mode = "BUFFERED"`, `timeout_seconds = 10`), add `"admin"` to `build.mjs`, and add its log group to `local.log_groups` in `queries.tf`.
+- **Lambda permissions:** attach DynamoDB / Parameter Store policies to `module.<name>.role_name`. The bootstrap's apply role then needs matching rights (`dynamodb:*` on `table/engapp-*`, `ssm:*Parameter*` on `parameter/engapp/*` except reading keys, `cognito-idp:*`): add them in `infra/bootstrap/main.tf`; the owner re-applies the bootstrap from the Mac.
+- **Routes:** a route is `(request, log) => HttpResponse`; `serve()` adds `x-request-id`, the `http.response` line and the 500 for thrown errors. New log fields go in the allowlist in `log.ts` and in `docs/LOGGING.md` §2 together.
+- **Streaming (BE-06):** `shared/stream.ts` writes a whole body today; BE-06 extends `HttpResponse.body` to also accept an async iterable and writes chunks as they come.
+- **Signing key (BE-05):** if a SecureString with `value_wo` needs decryption during plan, the plan role's deny only covers `/engapp/keys/*`, so it is not blocked.

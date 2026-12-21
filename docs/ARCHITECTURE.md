@@ -68,8 +68,8 @@ Two Lambdas on purpose: the public `ai-proxy` can only read keys and testers and
 
 | Component | AWS resource | Settings |
 | --- | --- | --- |
-| `ai-proxy` | Lambda + Function URL (`RESPONSE_STREAM`, auth `NONE`, the code checks tokens) | nodejs22.x, arm64, 256 MB, timeout 60 s, reserved concurrency from a variable |
-| `admin` | Lambda + Function URL (`BUFFERED`, auth `NONE`, the code checks Cognito tokens) | nodejs22.x, arm64, 256 MB, timeout 10 s |
+| `ai-proxy` | Lambda + Function URL (`RESPONSE_STREAM`, auth `NONE`, the code checks tokens) | nodejs24.x, arm64, 256 MB, timeout 60 s, reserved concurrency from a variable |
+| `admin` | Lambda + Function URL (`BUFFERED`, auth `NONE`, the code checks Cognito tokens) | nodejs24.x, arm64, 256 MB, timeout 10 s |
 | Admin sign-in | Cognito user pool, managed login, app client (code flow with PKCE) | No self sign-up, MFA required (authenticator app), one user |
 | Testers and usage | DynamoDB table `engapp-testers` | On-demand, TTL on usage items, point-in-time recovery off (no valuable history) |
 | Keys | Parameter Store SecureString `/engapp/keys/{gemini,claude,openai}`, `/engapp/token-signing-key` | Standard tier, AWS-managed KMS key |
@@ -169,7 +169,7 @@ One DynamoDB table, `engapp-testers`, partition key `pk`, sort key `sk`.
 
 ## 6. Security
 
-- **Keys:** only in Parameter Store (SecureString). Never in the app, this repository, Terraform state, logs or a response. Terraform creates the key parameters with a placeholder and ignores later value changes; the real keys are saved from the admin page. The admin role can write keys but not read them.
+- **Keys:** only in Parameter Store (SecureString). Never in the app, this repository, Terraform state, logs or a response. Terraform does not manage the key parameters (it would read their values into state); the admin Lambda creates each one on its first save, and Terraform only grants access to the `/engapp/keys/*` path. The admin role can write keys but not read them.
 - **Token-signing key:** created by Terraform with write-only arguments (Terraform 1.11+), so its value never lands in state.
 - **Tester passwords:** 20 random characters from the admin page, stored only as scrypt hashes, compared in constant time. Five wrong in a row lock the tester for 15 minutes. Wrong username and wrong password give the same answer.
 - **Admin:** Cognito, MFA required, no self sign-up, one user. Every admin API call checks the access token's signature, issuer, client and expiry (`aws-jwt-verify`).
@@ -221,7 +221,7 @@ plans/            one plan per story and PROGRESS.md
 | Kind | Name | Why |
 | --- | --- | --- |
 | Infrastructure | Terraform 1.11+; providers `hashicorp/aws`, `hashicorp/archive`, `hashicorp/random` | Everything as code; write-only arguments keep secrets out of state |
-| Runtime | Node.js 22 LTS (`nodejs22.x`, arm64), TypeScript | Native Function URL response streaming |
+| Runtime | Node.js 24 LTS (`nodejs24.x`, arm64), TypeScript | Native Function URL response streaming |
 | Packages | `@aws-sdk/client-ssm`, `@aws-sdk/client-dynamodb`, `@aws-sdk/lib-dynamodb`, `aws-jwt-verify` | AWS's own SDK and Cognito token checker |
 | Dev packages | `typescript`, `esbuild`, `vitest`, `aws-sdk-client-mock`, `@types/node`, `@types/aws-lambda` | Build and tests |
 
@@ -242,3 +242,7 @@ Anything else needs the owner's approval first.
 | 2026-12-21 | All three providers from the start; default limits 300 a day, 3,000 a month per tester. |
 | 2026-12-21 | No budget alarm for now. |
 | 2026-12-21 | Structured JSON logs with a request ID returned to the app, an allowlist of log fields, an admin audit trail, saved Logs Insights queries, 30 days' retention ([LOGGING.md](LOGGING.md)). |
+| 2026-12-21 | BE-01: Lambda runtime Node.js 24 (`nodejs24.x`) instead of 22: Node 22 reaches end of life in April 2027, Node 24 is supported until April 2028. Same code; tests also run on Node 22. |
+| 2026-12-21 | BE-01: two GitHub deploy roles. `engapp-github-plan` (pull requests, read-only, no state lock) and `engapp-github-apply` (`main` only, may change only `engapp-*` resources). Neither can read `/engapp/keys/*`. |
+| 2026-12-21 | BE-01: the logger writes flat JSON lines to stdout and Lambda keeps the Text log format; Lambda's JSON format would nest our fields under `message`. |
+| 2026-12-21 | BE-01: AI key parameters are created by the admin Lambda, not Terraform, so key values can never enter Terraform state (changes BE-04's scope). |

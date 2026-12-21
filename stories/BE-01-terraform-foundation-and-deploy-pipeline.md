@@ -7,7 +7,7 @@
 | Estimate | 2 days |
 | Depends on | None |
 | Unblocks | BE-02 BE-05 BE-10 |
-| Status | Planned |
+| Status | Green |
 
 ## User story
 
@@ -22,7 +22,7 @@ Every later story adds resources; they need state, a deploy role and a pipeline 
 - `infra/bootstrap/`: private, versioned, encrypted S3 bucket for Terraform state; GitHub OIDC provider and a deploy role trusted only by the `engapp-backend` repository's `main` branch and pull requests
 - `infra/`: providers, S3 backend with state locking (`use_lockfile`), variables with placeholders and `terraform.tfvars.example` (account, region, repository, bucket, admin email, Cognito prefix)
 - `backend/`: TypeScript project (esbuild, Vitest) with an `ai-proxy` Lambda that answers `GET /health` with `ok`
-- Lambda `ai-proxy` (nodejs22.x, arm64, 256 MB), its Function URL (response streaming), IAM role and a log group kept 30 days (variable), JSON log format and level from the `log_level` variable
+- Lambda `ai-proxy` (nodejs24.x, arm64, 256 MB), its Function URL (response streaming), IAM role and a log group kept 30 days (variable), JSON log format and level from the `log_level` variable
 - Shared logger `backend/src/shared/log.ts` per `docs/LOGGING.md`: JSON lines, request ID (the caller's `x-request-id` or the Lambda's), field allowlist, `x-request-id` on every response
 - Saved Logs Insights queries from `docs/LOGGING.md` §5 (`aws_cloudwatch_query_definition`)
 - `.github/workflows/ci.yml` (pull requests: `npm test`, build, `terraform fmt -check`, `validate`, `plan`) and `deploy.yml` (`main`: build, `terraform apply`, `GET /health`)

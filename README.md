@@ -33,7 +33,7 @@ flowchart LR
 ## Repository layout
 
 ```
-backend/     Lambda code (TypeScript, Node.js 22): ai-proxy and admin
+backend/     Lambda code (TypeScript, Node.js 24): ai-proxy and admin
 infra/       Terraform for every AWS resource; infra/bootstrap/ runs once
 .github/     CI on pull requests, deploy on main
 docs/        architecture, sequences, deployment, logging

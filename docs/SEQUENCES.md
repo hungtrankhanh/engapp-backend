@@ -13,11 +13,11 @@ sequenceDiagram
 
     Owner->>Laptop: Fill infra/bootstrap/terraform.tfvars<br/>(account, region, repository)
     Owner->>Laptop: terraform apply in infra/bootstrap
-    Laptop->>AWS: Create state bucket and GitHub OIDC deploy role
+    Laptop->>AWS: Create state bucket, GitHub OIDC provider,<br/>plan role (pull requests) and apply role (main)
     AWS-->>Laptop: Role ARN, bucket name
-    Owner->>GitHub: Save repository variables:<br/>AWS_ROLE_ARN, AWS_REGION, TF_STATE_BUCKET and the tfvars values
+    Owner->>GitHub: Save repository variables:<br/>AWS_PLAN_ROLE_ARN, AWS_APPLY_ROLE_ARN, AWS_REGION,<br/>AWS_ACCOUNT_ID, TF_STATE_BUCKET
     Owner->>GitHub: Merge to main
-    GitHub->>AWS: terraform apply (as the deploy role, via OIDC)
+    GitHub->>AWS: terraform apply (as the apply role, via OIDC)
     AWS-->>GitHub: Function URLs, Cognito sign-in address
     AWS-->>Owner: Cognito email: temporary admin password
 ```

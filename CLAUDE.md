@@ -36,7 +36,7 @@ A criterion that needs the real AWS account is a recorded manual check; until th
 
 ## Security rules
 
-- Secrets (AI keys, the token-signing key, passwords, tokens) never go in this repository, Terraform state, logs, test fixtures or a response. AI keys live only in Parameter Store; Terraform creates their parameters with a placeholder and ignores value changes; the signing key uses write-only arguments.
+- Secrets (AI keys, the token-signing key, passwords, tokens) never go in this repository, Terraform state, logs, test fixtures or a response. AI keys live only in Parameter Store; Terraform never manages their parameters (the admin Lambda creates them), and the signing key uses write-only arguments.
 - Log only through `backend/src/shared/log.ts`: structured JSON, one `requestId` per request (returned as `x-request-id`), only the allowlisted fields and the events in `docs/LOGGING.md`. Every new path or failure gets an event with a `reason` code; every admin change gets an audit event. Never log bodies, passwords, hashes, tokens, keys or the `Authorization` header.
 - Tester passwords: scrypt hashes, constant-time comparison, the same error for a wrong username and a wrong password.
 - Every admin `/api` call verifies the Cognito access token; every proxy `/ai` call verifies the tester token, the tester's status and `tokenVersion`.
@@ -44,7 +44,7 @@ A criterion that needs the real AWS account is a recorded manual check; until th
 
 ## Code style (TypeScript)
 
-- Node.js 22, ES modules, `strict` TypeScript, no `any` outside tests.
+- Node.js 24 in Lambda (tests also run on 22), ES modules, `strict` TypeScript, no `any` outside tests.
 - Small modules with one job; pure functions where possible; AWS clients created once per Lambda and passed in, so tests can mock them.
 - Errors become JSON `{error, reason?}` with the status codes in `docs/ARCHITECTURE.md` §4. No stack traces in responses.
 - No new package or Terraform provider without the owner's approval (approved list: `docs/ARCHITECTURE.md` §9).

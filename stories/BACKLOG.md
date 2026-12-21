@@ -8,7 +8,7 @@ Two more stories change the iPhone app and live in the EngApp repository: **BE-0
 
 | # | Story | Title | Days | Depends on | Status |
 | --- | --- | --- | --- | --- | --- |
-| 1 | [BE-01](BE-01-terraform-foundation-and-deploy-pipeline.md) | Terraform foundation and deploy pipeline | 2 | None | Planned |
+| 1 | [BE-01](BE-01-terraform-foundation-and-deploy-pipeline.md) | Terraform foundation and deploy pipeline | 2 | None | Green |
 | 2 | [BE-02](BE-02-admin-sign-in-with-cognito-and-admin-page-shell.md) | Admin sign-in with Cognito and the admin page shell | 2 | BE-01 | To do |
 | 3 | [BE-03](BE-03-admin-create-and-manage-testers.md) | Admin: create and manage testers | 2 | BE-02 | To do |
 | 4 | [BE-04](BE-04-admin-set-the-ai-keys.md) | Admin: set the AI keys | 1 | BE-02 | To do |
