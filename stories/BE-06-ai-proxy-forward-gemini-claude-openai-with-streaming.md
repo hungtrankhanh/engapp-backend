@@ -7,7 +7,7 @@
 | Estimate | 3 days |
 | Depends on | [BE-04](BE-04-admin-set-the-ai-keys.md), [BE-05](BE-05-tester-sign-in-and-tokens.md) |
 | Unblocks | BE-07, app BE-09 |
-| Status | To do |
+| Status | Planned |
 
 ## User story
 

@@ -13,7 +13,7 @@ Two more stories change the iPhone app and live in the EngApp repository: **BE-0
 | 3 | [BE-03](BE-03-admin-create-and-manage-testers.md) | Admin: create and manage testers | 2 | BE-02 | Green |
 | 4 | [BE-04](BE-04-admin-set-the-ai-keys.md) | Admin: set the AI keys | 1 | BE-02 | Green |
 | 5 | [BE-05](BE-05-tester-sign-in-and-tokens.md) | Tester sign-in and tokens | 2 | BE-01, BE-03 | Green |
-| 6 | [BE-06](BE-06-ai-proxy-forward-gemini-claude-openai-with-streaming.md) | AI proxy: forward Gemini, Claude and OpenAI calls with streaming | 3 | BE-04, BE-05 | To do |
+| 6 | [BE-06](BE-06-ai-proxy-forward-gemini-claude-openai-with-streaming.md) | AI proxy: forward Gemini, Claude and OpenAI calls with streaming | 3 | BE-04, BE-05 | Planned |
 | 7 | [BE-07](BE-07-per-tester-limits-and-usage.md) | Per-tester limits and usage | 1 | BE-03, BE-06 | To do |
 | 8 | [BE-10](BE-10-go-live-with-testers.md) | Go live with testers | 1 | BE-07; app stories BE-08 and BE-09 in the EngApp repository | To do |
 
