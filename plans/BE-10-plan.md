@@ -5,13 +5,15 @@
 - **Branch:** `main` (local commits; the owner pushes)
 - **Planned:** 2026-12-21 · **Done:** —
 
-**Blocked on:** the owner's AWS account and values (account ID, state bucket name, admin email, Cognito domain prefix), the bootstrap applied from the Mac, and the GitHub repository variables (docs/DEPLOYMENT.md §2). Criteria 3 and 4 also wait for the app stories BE-08 and BE-09 in the EngApp repository.
+**Blocked on:** the owner's AWS account and values (account ID, state bucket name, admin email, Cognito domain prefix), and the bootstrap applied from the Mac (docs/DEPLOYMENT.md §2). Criteria 3 and 4 also wait for the app stories BE-08 and BE-09 in the EngApp repository.
+
+> Revised 2026-12-25: deploys run from the owner's Mac; the GitHub OIDC provider, deploy roles and `deploy.yml` were removed (decisions log in `docs/ARCHITECTURE.md`).
 
 ## 1. Plan (written before any code)
 
-**Approach:** everything that can be prepared without the account is done now: `scripts/smoke.sh` and the deploy guide's after-the-first-deploy steps. The rest is the owner's go-live run, recorded here when it happens: fill the placeholders, apply the bootstrap, merge to `main`, first admin sign-in, save the Gemini key, create the tester `smoke`, run the smoke script, search the logs for secrets.
+**Approach:** everything that can be prepared without the account is done now: `scripts/smoke.sh` and the deploy guide's after-the-first-deploy steps. The rest is the owner's go-live run, recorded here when it happens: fill the placeholders, apply the bootstrap, deploy from the Mac, first admin sign-in, save the Gemini key, create the tester `smoke`, run the smoke script, search the logs for secrets.
 
-**Reuse:** the deploy workflow's `/health` check, the saved query `engapp/one-request` (BE-01), the request IDs every response carries.
+**Reuse:** the `/health` check (docs/DEPLOYMENT.md §3), the saved query `engapp/one-request` (BE-01), the request IDs every response carries.
 
 **Changes (least possible):**
 
@@ -48,7 +50,7 @@
 
 | # | Criterion (short) | Proven by |
 | --- | --- | --- |
-| 1 | `main` deploys with no console step | go-live run (to record) |
+| 1 | deploy from the Mac with no console step | go-live run (to record) |
 | 2 | `scripts/smoke.sh` passes | go-live run (to record); local rehearsal passed |
 | 3 | Mia streams through the server; admin shows the count | go-live run with EngApp BE-08 and BE-09 (to record) |
 | 4 | Disabled tester falls back to on-device | go-live run with EngApp BE-09 (to record) |

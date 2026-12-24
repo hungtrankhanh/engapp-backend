@@ -19,7 +19,7 @@ Every earlier story is proven with mocks; this one proves the real thing once th
 
 ## Scope
 
-- Fill the placeholders with the owner's values (account, region, repository, bucket, admin email, Cognito prefix); bootstrap applied by the owner; first deploy from `main`
+- Fill the placeholders with the owner's values (account, region, bucket, admin email, Cognito prefix); bootstrap applied by the owner; first deploy from the owner's Mac
 - Owner's first admin sign-in with MFA; Gemini key saved; one tester created
 - `scripts/smoke.sh`: `/health`, sign-in with the test tester, one tiny Gemini call (streamed and not), a wrong password, a model not on the allowlist
 - `docs/DEPLOYMENT.md` updated with anything learned; the app's `ModelCatalog` gets the real `ai_proxy_url`
@@ -30,7 +30,7 @@ Every earlier story is proven with mocks; this one proves the real thing once th
 
 ## Acceptance criteria
 
-- [ ] Given the owner's values, when `main` is deployed, then Terraform applies with no manual step in the AWS console
+- [ ] Given the owner's values, when the backend is deployed from the Mac, then Terraform applies with no manual step in the AWS console
 - [ ] Given the deployed backend, then `scripts/smoke.sh` passes every check
 - [ ] Given a tester in the app (EngApp BE-08 and BE-09), when they chat with Mia, then the reply streams through the server and the admin page shows their request count
 - [ ] Given a tester is disabled in the admin page, then their next AI call in the app falls back to on-device

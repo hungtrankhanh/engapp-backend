@@ -38,7 +38,7 @@ flowchart LR
 backend/     Lambda code (TypeScript, Node.js 24): ai-proxy and admin
 infra/       Terraform for every AWS resource; infra/bootstrap/ runs once
 scripts/     smoke.sh: end-to-end check of a deployed backend (docs/DEPLOYMENT.md §4)
-.github/     CI on pull requests, deploy on main
+.github/     tests on pull requests (no AWS access)
 docs/        architecture, sequences, deployment, logging
 stories/     backlog and one file per story
 plans/       one plan per story, PROGRESS.md
@@ -46,7 +46,7 @@ plans/       one plan per story, PROGRESS.md
 
 ## Working on it
 
-- Everything in AWS comes from `infra/`. Change the code, open a pull request (GitHub shows the Terraform plan), merge, and GitHub applies it. Never change resources in the AWS console.
+- Everything in AWS comes from `infra/`. Change the code, then run `terraform apply` from the Mac ([docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) §3). Never change resources in the AWS console.
 - Tests: `cd backend && npm ci && npm test` (no AWS account or AI key needed).
 - First deployment and AWS values: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). Until the owner provides the account, the values are placeholders.
 

@@ -1,4 +1,4 @@
-# Shared by ci.yml and deploy.yml: install tools, test and build the Lambdas, check the Terraform.
+# Used by ci.yml: install tools, test and build the Lambdas, check the Terraform.
 name: Build and check
 description: Node tests and build, Terraform fmt, validate and test (no AWS access needed)
 runs:

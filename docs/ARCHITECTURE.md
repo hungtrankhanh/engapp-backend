@@ -15,10 +15,9 @@ The EngApp backend lets a few testers (and the owner) use online AI in the EngAp
 | **DynamoDB** | A key-value database. Stores testers and their usage counts. Pay per read and write. |
 | **Parameter Store** | Part of AWS Systems Manager. Stores the AI keys and the token-signing key encrypted (SecureString). Free at this size. |
 | **Cognito** | AWS sign-in service. Here only the owner signs in, with a password and a one-time code (MFA), to use the admin page. |
-| **IAM role** | The list of things one Lambda (or GitHub) is allowed to do in AWS. Each gets only what it needs. |
+| **IAM role** | The list of things one Lambda is allowed to do in AWS. Each gets only what it needs. |
 | **Terraform** | Code that describes the AWS resources. `terraform apply` creates or changes them to match the code. Nothing is clicked in the AWS console. |
-| **Terraform state** | Terraform's record of what it created, kept in a private S3 bucket so every run (on a laptop or in GitHub) sees the same picture. |
-| **OIDC role** | Lets GitHub Actions use AWS for a few minutes without any stored AWS password. |
+| **Terraform state** | Terraform's record of what it created, kept in a private S3 bucket so every run sees the same picture, even from another computer. |
 | **Tester token** | A signed pass the app gets after sign-in. It proves who the tester is for 24 hours, so the password isn't sent with every request. |
 | **SSE** | Server-sent events: how the AI providers stream a reply in small pieces. The proxy passes them through as they arrive. |
 
@@ -75,7 +74,7 @@ Two Lambdas on purpose: the public `ai-proxy` can only read keys and testers and
 | Keys | Parameter Store SecureString `/engapp/keys/{gemini,claude,openai}`, `/engapp/token-signing-key` | Standard tier, AWS-managed KMS key |
 | Logs | CloudWatch log group per Lambda, JSON format, saved Logs Insights queries | 30 days, level `INFO` (variable) |
 | Terraform state | S3 bucket (from `infra/bootstrap/`) | Private, versioned, encrypted, lock file |
-| Deploys | IAM OIDC provider + role for GitHub Actions | Trusted only by this repository |
+| Deploys | None: Terraform runs on the owner's Mac | The owner's AWS sign-in |
 
 ### Inside each Lambda
 
@@ -112,7 +111,6 @@ flowchart TB
 | --- | --- | --- | --- |
 | `ai-proxy` | `GetItem`, `UpdateItem` | `GetParameter` on `/engapp/keys/*`; `GetParameter` and `PutParameter` on `/engapp/token-signing-key` (it creates the key on first use) | Its own log group |
 | `admin` | `GetItem`, `PutItem`, `UpdateItem`, `DeleteItem`, `Query`, `Scan` | `PutParameter` and `DescribeParameters` on `/engapp/keys/*` (no `GetParameter`); `GetParameter` on `/engapp/admin/config` | Its own log group |
-| GitHub deploy | Manage the resources in `infra/` | Manage the parameters (not read their values) | Read and write the state bucket |
 
 ## 4. API
 
@@ -171,12 +169,12 @@ One DynamoDB table, `engapp-testers`, partition key `pk`, sort key `sk`.
 ## 6. Security
 
 - **Keys:** only in Parameter Store (SecureString). Never in the app, this repository, Terraform state, logs or a response. Terraform does not manage the key parameters (it would read their values into state); the admin Lambda creates each one on its first save, and Terraform only grants access to the `/engapp/keys/*` path. The admin role can write keys but not read them.
-- **Token-signing key:** 32 random bytes the `ai-proxy` creates in Parameter Store on first use (without overwrite, so two cold starts agree), so its value is never in Terraform state. Neither deploy role can read it. Deleting the parameter rotates it and signs every tester out.
+- **Token-signing key:** 32 random bytes the `ai-proxy` creates in Parameter Store on first use (without overwrite, so two cold starts agree), so its value is never in Terraform state. Deleting the parameter rotates it and signs every tester out.
 - **Tester passwords:** 20 random characters from the admin page, stored only as scrypt hashes, compared in constant time. Five wrong in a row lock the tester for 15 minutes. Wrong username and wrong password give the same answer.
 - **Admin:** Cognito (Lite tier, classic hosted sign-in page), MFA required (authenticator app), no self sign-up, one user whose username is `admin_email`. The page uses the code flow with PKCE and keeps the 1-hour access token in `sessionStorage` only. Every admin API call checks the token's signature, issuer, app client, `token_use` and expiry (`aws-jwt-verify`). The page is served with a strict Content-Security-Policy (per-response nonce, no framing), `no-store` and `no-referrer`.
 - **Transport:** Function URLs are HTTPS only. The admin page and its API share one address, so no CORS is opened.
 - **Blast radius:** least-privilege roles per Lambda; only allowlisted models; reserved concurrency on `ai-proxy`; per-tester limits.
-- **Deploys:** GitHub Actions through OIDC, trusted only by this repository. No AWS access keys stored anywhere.
+- **Deploys:** from the owner's Mac with their own short-lived AWS sign-in. GitHub has no access to AWS, and no AWS access keys are stored in this repository or in GitHub.
 - **Logs:** structured JSON with a request ID per call and an admin audit trail ([LOGGING.md](LOGGING.md)). An allowlist of fields: never request or reply bodies, passwords, tokens or keys. Kept 30 days.
 - **Privacy:** no chat text is stored. The proxy carries only what the app already sends to a provider; the app's Hybrid mode still never sends audio.
 
@@ -206,12 +204,11 @@ backend/
   test/           Vitest, mirrors src/
   package.json, tsconfig.json, vitest.config.ts, build.mjs (esbuild → dist/)
 infra/
-  bootstrap/      state bucket + GitHub OIDC role (applied once by the owner)
+  bootstrap/      state bucket (applied once by the owner)
   *.tf            versions, providers, variables, dynamodb, parameters, iam, lambdas, function URLs, cognito, logs, outputs
   terraform.tfvars.example
 .github/workflows/
-  ci.yml          pull requests: npm test, build, terraform fmt/validate/plan
-  deploy.yml      main: build, terraform apply, smoke check of /health
+  ci.yml          pull requests: npm test, build, terraform fmt/validate/test
 docs/             ARCHITECTURE.md (this), SEQUENCES.md, DEPLOYMENT.md, LOGGING.md, CODE-GUIDE.md, CODE-SEQUENCES.md
 stories/          backlog and one file per story
 plans/            one plan per story and PROGRESS.md
@@ -254,3 +251,4 @@ Anything else needs the owner's approval first.
 | 2026-12-21 | BE-05: the `ai-proxy` creates `/engapp/token-signing-key` itself on first use instead of Terraform writing it with write-only arguments: Terraform would still refresh the parameter on every plan, putting it within reach of the pull-request plan role. Both deploy roles are denied reading it. Login checks the password before saying a tester is disabled, so a 403 never reveals a disabled username to a guesser. |
 | 2026-12-21 | BE-06: every AI reply, streamed or not, is relayed piece by piece from `fetch` into the Function URL response stream (one code path; `firstByteMs` measured on the first piece). Reserved concurrency is optional and off by default: new AWS accounts have a total of 10, and AWS refuses any reservation that leaves fewer than 10 unreserved, so a default would break the first deploy. The per-tester limits (BE-07) are the cost guard; set `ai_proxy_reserved_concurrency` once the account limit is raised. |
 | 2026-12-21 | BE-07: usage is counted in one DynamoDB transaction (day, month, `lastUsedAt`), retried up to 3 times on a transaction conflict, and only after every other check, so a missing key or a refused model never costs a tester quota. The admin list reads today's and this month's counts in the same scan as the profiles. |
+| 2026-12-25 | Deploys run only from the owner's Mac (owner's choice). Removed the GitHub OIDC provider, both `engapp-github-*` roles and `deploy.yml`, before anything was deployed; GitHub only runs the tests on pull requests. Replaces the 2026-12-21 decisions on GitHub deploys; git history has the code if automatic deploys are wanted later. |

@@ -371,7 +371,7 @@ Tests never reach AWS or a real AI provider. They use in-memory stores, `aws-sdk
 
 ## 8. Infrastructure: `infra/`
 
-Terraform describes every AWS resource; nothing is made by hand. `terraform plan` shows what would change, `terraform apply` makes it so. GitHub Actions runs both (section 10).
+Terraform describes every AWS resource; nothing is made by hand. `terraform plan` shows what would change, `terraform apply` makes it so. You run both from your Mac (docs/DEPLOYMENT.md §3).
 
 | File | What it defines |
 | --- | --- |
@@ -394,19 +394,18 @@ Run once by you from your Mac, before any deploy, because the deploy itself need
 
 | File | What it defines |
 | --- | --- |
-| `main.tf` | The **state bucket** (private, owner-enforced, versioned, encrypted, HTTPS only by policy). **GitHub's OIDC identity provider**, so GitHub Actions can get short-lived AWS credentials without stored keys. Two roles: **plan**, trusted only for pull requests of your repository (read-only), and **apply**, trusted only for its `main` branch (read everything, change only `engapp-*` Lambdas, roles, logs and tables, Cognito, the `/engapp/admin/*` parameters, the saved queries and the state file; it can't change its own roles). Both are denied reading the AI keys and the signing key. |
-| `variables.tf` | `aws_account_id`, `aws_region`, `github_repository`, `state_bucket_name`. |
-| `outputs.tf` | `state_bucket`, `plan_role_arn`, `apply_role_arn`: the values you put into GitHub's repository variables. |
+| `main.tf` | The **state bucket** (private, owner-enforced, versioned, encrypted, HTTPS only by policy). |
+| `variables.tf` | `aws_account_id`, `aws_region`, `state_bucket_name`. |
+| `outputs.tf` | `state_bucket`: the bucket name for `terraform init` in `infra/`. |
 | `versions.tf`, `terraform.tfvars.example` | Pinned versions, and the template for your values. |
-| `tests/bootstrap.tftest.hcl` | The bucket's protections, the roles' trust (which repository and branch) and their denies. |
+| `tests/bootstrap.tftest.hcl` | The bucket's protections, and that a bad bucket name is refused. |
 
 ## 10. GitHub Actions: `.github/`
 
 | File | Role |
 | --- | --- |
-| `actions/build/action.yml` | The shared check, used by both workflows: Node 24, `npm ci`, typecheck, tests, build; Terraform 1.17.3 `fmt -check`, `validate` and `test` for `infra/` and `infra/bootstrap/`. Needs no AWS access. |
-| `workflows/ci.yml` | On every pull request: the check; then, once your AWS variables are set, a Terraform plan with the read-only role (no state lock), written into the run's summary so you can see what a merge would change. |
-| `workflows/deploy.yml` | On every merge to `main`: the check, then `terraform apply` with the apply role, then a call to `/health` on the new ai-proxy address. Skipped until the variables exist. |
+| `actions/build/action.yml` | The check `ci.yml` runs: Node 24, `npm ci`, typecheck, tests, build; Terraform 1.17.3 `fmt -check`, `validate` and `test` for `infra/` and `infra/bootstrap/`. Needs no AWS access. |
+| `workflows/ci.yml` | On every pull request: the check. GitHub has no AWS access and never deploys. |
 
 ## 11. Scripts: `scripts/`
 

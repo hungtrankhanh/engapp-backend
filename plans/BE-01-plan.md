@@ -5,6 +5,8 @@
 - **Branch:** `main` (local commits; the owner pushes)
 - **Planned:** 2026-12-21 · **Done:** —
 
+> Revised 2026-12-25: deploys run from the owner's Mac; the GitHub OIDC provider, deploy roles and `deploy.yml` were removed (decisions log in `docs/ARCHITECTURE.md`). The sections below record what was built at the time.
+
 ## 1. Plan (written before any code)
 
 **Approach:** Build the smallest thing that can be deployed and investigated: one `ai-proxy` Lambda that answers `GET /health`, built by esbuild and created by Terraform, with the shared logger and request ID from the start because every later story uses them. The handler's logic is a plain function `handle(request) → response` that the tests call directly; a thin adapter connects it to Lambda's response streaming. The bootstrap creates the state bucket and two GitHub roles (plan for pull requests, apply for `main`), so a pull request can never change AWS.

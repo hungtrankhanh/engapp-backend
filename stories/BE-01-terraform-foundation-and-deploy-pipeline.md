@@ -15,18 +15,20 @@ As the owner, I want the backend's AWS resources created and updated only from c
 
 ## Why
 
-Every later story adds resources; they need state, a deploy role and a pipeline first.
+Every later story adds resources; they need state and a repeatable deploy first.
+
+> Revised 2026-12-25: deploys run from the owner's Mac; the GitHub OIDC provider, deploy roles and `deploy.yml` were removed (decisions log in `docs/ARCHITECTURE.md`). Scope and criteria below are updated to match.
 
 ## Scope
 
-- `infra/bootstrap/`: private, versioned, encrypted S3 bucket for Terraform state; GitHub OIDC provider and a deploy role trusted only by the `engapp-backend` repository's `main` branch and pull requests
-- `infra/`: providers, S3 backend with state locking (`use_lockfile`), variables with placeholders and `terraform.tfvars.example` (account, region, repository, bucket, admin email, Cognito prefix)
+- `infra/bootstrap/`: private, versioned, encrypted S3 bucket for Terraform state
+- `infra/`: providers, S3 backend with state locking (`use_lockfile`), variables with placeholders and `terraform.tfvars.example` (account, region, bucket, admin email, Cognito prefix)
 - `backend/`: TypeScript project (esbuild, Vitest) with an `ai-proxy` Lambda that answers `GET /health` with `ok`
 - Lambda `ai-proxy` (nodejs24.x, arm64, 256 MB), its Function URL (response streaming), IAM role and a log group kept 30 days (variable), JSON log format and level from the `log_level` variable
 - Shared logger `backend/src/shared/log.ts` per `docs/LOGGING.md`: JSON lines, request ID (the caller's `x-request-id` or the Lambda's), field allowlist, `x-request-id` on every response
 - Saved Logs Insights queries from `docs/LOGGING.md` §5 (`aws_cloudwatch_query_definition`)
-- `.github/workflows/ci.yml` (pull requests: `npm test`, build, `terraform fmt -check`, `validate`, `plan`) and `deploy.yml` (`main`: build, `terraform apply`, `GET /health`)
-- `docs/DEPLOYMENT.md` brought in line with what was built (bootstrap apply, repository variables)
+- `.github/workflows/ci.yml` (pull requests: `npm test`, build, `terraform fmt -check`, `validate`, `test`; no AWS access)
+- `docs/DEPLOYMENT.md` brought in line with what was built (bootstrap, deploy from the Mac)
 
 ## Out of scope
 
@@ -35,8 +37,8 @@ Every later story adds resources; they need state, a deploy role and a pipeline 
 
 ## Acceptance criteria
 
-- [ ] Given the placeholders are filled and the bootstrap applied, when a change to `infra/` merges to `main`, then GitHub Actions applies it with no stored AWS access keys
-- [ ] Given a pull request that changes `infra/`, then the workflow shows the Terraform plan and fails on unformatted or invalid Terraform
+- [ ] Given the placeholders are filled and the bootstrap applied, when the owner runs `terraform apply` from the Mac, then the change is applied with the owner's own AWS sign-in and no access key stored in the repository or GitHub
+- [ ] Given a pull request that changes `infra/`, then the workflow runs the tests and fails on unformatted or invalid Terraform
 - [ ] Given the deploy finished, when I call `GET /health` on the `ai-proxy` URL, then it answers `ok`
 - [ ] Given the repository, then it contains no AWS account secret, access key or real account ID outside the placeholders file the owner fills
 - [ ] Given any request, then the response has an `x-request-id` and the log lines of that request carry the same ID, as JSON with only allowlisted fields

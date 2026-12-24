@@ -46,31 +46,26 @@ sequenceDiagram
 
 ## 2. First set-up
 
-Done once by you, from your Mac (docs/DEPLOYMENT.md §2). It creates what every later deploy needs.
+Done once by you, from your Mac (docs/DEPLOYMENT.md §2). It creates the bucket every later deploy needs.
 
 ```mermaid
 sequenceDiagram
     actor Owner as You (Mac)
     participant BS as infra/bootstrap (Terraform)
     participant AWS as AWS account
-    participant GH as GitHub repository settings
     participant INF as infra (Terraform)
 
-    Owner->>BS: fill terraform.tfvars (account, region, repository, bucket name)
+    Owner->>BS: fill terraform.tfvars (account, region, bucket name)
     Owner->>BS: terraform init, then terraform apply
     BS->>AWS: aws_s3_bucket state, with versioning, encryption, public access block, TLS-only policy
-    BS->>AWS: aws_iam_openid_connect_provider github
-    BS->>AWS: aws_iam_role plan (trust: pull requests of the repository, read-only, keys denied)
-    BS->>AWS: aws_iam_role apply (trust: main branch only, engapp-* only, keys denied)
-    BS-->>Owner: outputs state_bucket, plan_role_arn, apply_role_arn
-    Owner->>GH: set variables AWS_ACCOUNT_ID, AWS_REGION, TF_STATE_BUCKET, AWS_PLAN_ROLE_ARN, AWS_APPLY_ROLE_ARN, ADMIN_EMAIL, COGNITO_DOMAIN_PREFIX
-    Note over GH: from now on ci.yml and deploy.yml stop skipping their AWS jobs
-    Owner->>INF: merge to main (workflow 4) makes everything else
+    BS-->>Owner: output state_bucket
+    Owner->>INF: fill terraform.tfvars, terraform init with the state bucket
+    Owner->>INF: deploy (workflow 4) makes everything else
 ```
 
 ## 3. Pull request
 
-`ci.yml`: what happens when you open or update a pull request.
+`ci.yml`: what happens when you open or update a pull request. It has no AWS access.
 
 ```mermaid
 sequenceDiagram
@@ -78,61 +73,39 @@ sequenceDiagram
     participant GH as GitHub
     participant CI as ci.yml
     participant BA as actions/build
-    participant STS as AWS STS
-    participant TF as terraform (infra)
-    participant S3 as State bucket
 
     Dev->>GH: open or update a pull request
     GH->>CI: run job check
     CI->>BA: npm ci, typecheck, test, build
     CI->>BA: terraform fmt -check, validate, test (infra and infra/bootstrap)
     BA-->>CI: pass or fail
-    alt AWS_PLAN_ROLE_ARN is set
-        GH->>CI: run job plan
-        CI->>GH: request an OIDC token (id-token: write)
-        CI->>STS: AssumeRoleWithWebIdentity as the plan role
-        STS-->>CI: short-lived read-only credentials
-        CI->>TF: terraform init with the state bucket
-        TF->>S3: read the state
-        CI->>TF: terraform plan -lock=false
-        TF-->>CI: what would change
-        CI->>GH: write the plan into the run summary
-    else not set yet
-        Note over CI: the plan job is skipped
-    end
-    GH-->>Dev: checks green or red, plan to read
+    GH-->>Dev: check green or red
 ```
 
 ## 4. Deploy
 
-`deploy.yml`: what a merge to `main` does. There are no manual steps in the AWS console.
+What you run on your Mac for every deploy (docs/DEPLOYMENT.md §3). There are no manual steps in the AWS console.
 
 ```mermaid
 sequenceDiagram
-    actor Dev as You
-    participant GH as GitHub
-    participant DP as deploy.yml
-    participant BA as actions/build
-    participant STS as AWS STS
+    actor Owner as You (Mac)
+    participant NPM as npm (backend)
     participant TF as terraform (infra)
     participant S3 as State bucket
     participant AWS as AWS services
     participant PX as ai-proxy URL
 
-    Dev->>GH: merge the pull request into main
-    GH->>DP: run job deploy (skipped until AWS_APPLY_ROLE_ARN is set)
-    DP->>BA: the same checks and build as workflow 3
-    DP->>STS: AssumeRoleWithWebIdentity as the apply role (main only)
-    STS-->>DP: short-lived credentials
-    DP->>TF: terraform init, terraform apply
-    TF->>S3: take the state lock (use_lockfile)
+    Owner->>NPM: npm ci, npm test, npm run build (workflow 1)
+    Owner->>TF: terraform apply, with your AWS sign-in
+    TF->>S3: take the state lock (use_lockfile), read the state
     TF->>TF: modules/lambda archive_file zips dist/proxy and dist/admin
+    TF-->>Owner: the plan
+    Owner->>TF: yes
     TF->>AWS: create or update Lambdas, URLs, roles, log groups, table, Cognito, config parameter, saved queries
     TF->>S3: write the new state, release the lock
-    TF-->>DP: outputs ai_proxy_url, admin_url
-    DP->>PX: GET /health
-    PX-->>DP: 200 ok
-    DP-->>GH: deploy green
+    TF-->>Owner: outputs ai_proxy_url, admin_url
+    Owner->>PX: GET /health
+    PX-->>Owner: 200 ok
 ```
 
 ## 5. The five layers of every request
@@ -906,7 +879,7 @@ sequenceDiagram
     CW-->>Owner: every line of that request in order:<br/>ai.refused or ai.request, ai.response, http.response
     Owner->>Owner: read event, reason, status, upstreamStatus, upstreamRequestId
     opt more detail
-        Owner->>Owner: set log_level DEBUG in Terraform, merge, reproduce, set it back
+        Owner->>Owner: set log_level DEBUG in Terraform, deploy, reproduce, set it back
     end
 ```
 

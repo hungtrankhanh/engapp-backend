@@ -7,18 +7,16 @@ Every flow of the backend, step by step. Components and terms: [ARCHITECTURE.md]
 ```mermaid
 sequenceDiagram
     actor Owner
-    participant Laptop as Owner's Mac (Terraform)
+    participant Mac as Owner's Mac (Terraform)
     participant AWS
-    participant GitHub as GitHub Actions
 
-    Owner->>Laptop: Fill infra/bootstrap/terraform.tfvars<br/>(account, region, repository)
-    Owner->>Laptop: terraform apply in infra/bootstrap
-    Laptop->>AWS: Create state bucket, GitHub OIDC provider,<br/>plan role (pull requests) and apply role (main)
-    AWS-->>Laptop: Role ARN, bucket name
-    Owner->>GitHub: Save repository variables:<br/>AWS_PLAN_ROLE_ARN, AWS_APPLY_ROLE_ARN, AWS_REGION,<br/>AWS_ACCOUNT_ID, TF_STATE_BUCKET
-    Owner->>GitHub: Merge to main
-    GitHub->>AWS: terraform apply (as the apply role, via OIDC)
-    AWS-->>GitHub: Function URLs, Cognito sign-in address
+    Owner->>Mac: Sign in to AWS, fill infra/bootstrap/terraform.tfvars<br/>(account, region, bucket name)
+    Owner->>Mac: terraform apply in infra/bootstrap
+    Mac->>AWS: Create the state bucket
+    Owner->>Mac: Fill infra/terraform.tfvars, terraform init with the bucket
+    Owner->>Mac: Build the Lambdas, terraform apply in infra
+    Mac->>AWS: Create everything else
+    AWS-->>Mac: Function URLs, Cognito sign-in address
     AWS-->>Owner: Cognito email: temporary admin password
 ```
 
@@ -26,25 +24,20 @@ sequenceDiagram
 
 ```mermaid
 sequenceDiagram
-    actor Dev as Owner or AI agent
-    participant GH as GitHub
-    participant CI as GitHub Actions
-    participant AWS
+    actor Owner
+    participant Mac as Owner's Mac
     participant State as S3 state
+    participant AWS
 
-    Dev->>GH: Push a branch, open a pull request
-    GH->>CI: ci.yml
-    CI->>CI: npm ci, npm test, build
-    CI->>CI: terraform fmt -check, validate
-    CI->>AWS: terraform plan (read-only)
-    CI-->>GH: Plan shown on the pull request
-    Dev->>GH: Review the plan, merge
-    GH->>CI: deploy.yml on main
-    CI->>State: Take the state lock
-    CI->>AWS: terraform apply
-    CI->>AWS: GET /health
-    CI->>State: Release the lock
-    CI-->>GH: Deploy result
+    Owner->>Mac: npm ci, npm test, npm run build
+    Owner->>Mac: terraform apply
+    Mac->>State: Take the state lock, read the state
+    Mac-->>Owner: Plan: what would change
+    Owner->>Mac: yes
+    Mac->>AWS: Create or update resources
+    Mac->>State: Save the state, release the lock
+    Owner->>AWS: GET /health
+    AWS-->>Owner: ok
 ```
 
 ## 3. Owner signs in to the admin page
