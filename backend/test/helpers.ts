@@ -141,3 +141,24 @@ export function memoryKeyStore(now = () => new Date("2026-12-21T09:00:00Z")) {
   };
   return { store, saved };
 }
+
+/** The models Terraform allows, and an in-memory ModelStore, for route tests. */
+import type { AllowedModels, ModelChoices, ModelStore } from "../src/shared/models";
+
+export const allowedModels: AllowedModels = {
+  gemini: ["gemini-3.5-flash-lite", "gemini-3.8-flash"],
+  claude: ["claude-haiku-5-5", "claude-sonnet-5-5"],
+  openai: ["gpt-6-luna", "gpt-6.1-terra"],
+};
+
+export function memoryModelStore() {
+  const choices: ModelChoices = {};
+  const store: ModelStore = {
+    read: async () => ({ ...choices }),
+    async choose(provider, model) {
+      if (model === undefined) delete choices[provider];
+      else choices[provider] = model;
+    },
+  };
+  return { store, choices };
+}

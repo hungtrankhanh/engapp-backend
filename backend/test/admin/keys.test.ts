@@ -3,7 +3,7 @@ import { cognitoVerify } from "../../src/admin/auth";
 import type { KeyStore } from "../../src/admin/keys";
 import { createRoute } from "../../src/admin/routes";
 import { fromFunctionUrlEvent, serve } from "../../src/shared/http";
-import { lambdaId, logSink, memoryKeyStore, memoryTesterStore, urlEvent } from "../helpers";
+import { allowedModels, lambdaId, logSink, memoryKeyStore, memoryModelStore, memoryTesterStore, urlEvent } from "../helpers";
 import { accessToken, config, jwks } from "./tokens";
 
 const geminiKey = "AQ-test-not-a-real-key-0123456789abcdef";
@@ -13,6 +13,8 @@ function setup(keys: KeyStore = memoryKeyStore().store) {
   const store = keys ?? memory.store;
   const sink = logSink();
   const route = createRoute({
+    models: memoryModelStore().store,
+    allowedModels,
     config: async () => config,
     verifier: (c) => cognitoVerify(c, jwks),
     testers: memoryTesterStore().store,

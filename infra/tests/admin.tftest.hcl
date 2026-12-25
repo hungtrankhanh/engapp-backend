@@ -231,6 +231,15 @@ run "proxy_may_read_ai_keys_and_gets_the_model_allowlist" {
   }
 }
 
+run "admin_gets_the_model_allowlist" {
+  command = plan
+
+  assert {
+    condition     = jsondecode(module.admin.environment["ALLOWED_MODELS"]) == jsondecode(module.ai_proxy.environment["ALLOWED_MODELS"])
+    error_message = "The admin page offers the models the proxy allows"
+  }
+}
+
 run "reserved_concurrency_can_be_set" {
   command = plan
   variables { ai_proxy_reserved_concurrency = 5 }

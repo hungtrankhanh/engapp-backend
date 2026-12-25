@@ -4,7 +4,7 @@ Every story in build order. Update a row whenever its plan changes status (rules
 
 | Stories | Done | Green (waiting for the first deploy) | Blocked | Not started |
 | --- | --- | --- | --- | --- |
-| 10 | 0 | 7 | 1 | 2 |
+| 10 | 0 | 8 | 1 | 1 |
 
 | # | Story | Title | Est. | Plan | Status | Planned | Done | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -16,5 +16,5 @@ Every story in build order. Update a row whenever its plan changes status (rules
 | 6 | [BE-06](../stories/BE-06-ai-proxy-forward-gemini-claude-openai-with-streaming.md) | AI proxy: forward Gemini, Claude and OpenAI calls with streaming | 3 | [plan](BE-06-plan.md) | Green | 2026-12-21 | | Done after the first deploy |
 | 7 | [BE-07](../stories/BE-07-per-tester-limits-and-usage.md) | Per-tester limits and usage | 1 | [plan](BE-07-plan.md) | Green | 2026-12-21 | | Done after the first deploy |
 | 8 | [BE-10](../stories/BE-10-go-live-with-testers.md) | Go live with testers | 1 | [plan](BE-10-plan.md) | Blocked | 2026-12-21 | | Waits for the owner's AWS account and values; `scripts/smoke.sh` ready |
-| 9 | [BE-11](../stories/BE-11-admin-choose-the-model-for-each-ai.md) | Admin: choose the model for each AI | 1 | [plan](BE-11-plan.md) | Planned | 2026-12-26 | | |
+| 9 | [BE-11](../stories/BE-11-admin-choose-the-model-for-each-ai.md) | Admin: choose the model for each AI | 1 | [plan](BE-11-plan.md) | Green | 2026-12-26 | | |
 | 10 | [BE-12](../stories/BE-12-admin-choose-which-ais-each-tester-can-use.md) | Admin: choose which AIs each tester can use | 1 | [plan](BE-12-plan.md) | Planned | 2026-12-26 | | |

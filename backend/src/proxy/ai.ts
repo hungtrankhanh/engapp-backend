@@ -1,14 +1,17 @@
 // POST /ai/{provider}/… (docs/SEQUENCES.md §8): check the tester's token and the model, then send the
-// body unchanged to the provider with the server's key, and relay the reply as it arrives.
+// body to the provider with the server's key, and relay the reply as it arrives. The body is unchanged
+// unless the owner chose another model for this AI (BE-11).
 import { json, type HttpRequest, type HttpResponse } from "../shared/http";
 import type { Logger } from "../shared/log";
 import { limitsFor, type Limits } from "../shared/limits";
+import type { AllowedModels, ModelStore } from "../shared/models";
 import type { Provider } from "../shared/providers";
 import { authorizeTester, type AuthorizeDeps } from "./authorize";
 
 export interface AiDeps extends AuthorizeDeps {
   keys: (provider: Provider) => Promise<string | undefined>;
-  allowedModels: Record<Provider, readonly string[]>;
+  allowedModels: AllowedModels;
+  models: ModelStore;
   /** Base addresses; the real providers unless a test points elsewhere. Read on every call. */
   upstreams?: Partial<Record<Provider, string>>;
   timeoutMs?: number;
@@ -18,6 +21,8 @@ export interface AiDeps extends AuthorizeDeps {
 interface Call {
   provider: Provider;
   upstreamPath: string; // after the base address, with the query
+  body: string;
+  headers: HttpRequest["headers"];
   model: string | undefined;
   stream: boolean;
 }
@@ -26,14 +31,14 @@ const maxBodyBytes = 6 * 1024 * 1024;
 const defaultAnthropicVersion = "2026-10-21"; // the app's ModelCatalog.claudeAPIVersion
 
 /** Each provider: its address, how the key is sent, and the paths the app uses. */
-const providerTable: Record<Provider, { base: string; auth: (key: string, request: HttpRequest) => Record<string, string> }> = {
+const providerTable: Record<Provider, { base: string; auth: (key: string, headers: HttpRequest["headers"]) => Record<string, string> }> = {
   gemini: { base: "https://generativelanguage.googleapis.com", auth: (key) => ({ "x-goog-api-key": key }) },
   claude: {
     base: "https://api.anthropic.com",
-    auth: (key, request) => ({
+    auth: (key, headers) => ({
       "x-api-key": key,
-      "anthropic-version": request.headers["anthropic-version"] ?? defaultAnthropicVersion,
-      ...(request.headers["anthropic-beta"] ? { "anthropic-beta": request.headers["anthropic-beta"] } : {}),
+      "anthropic-version": headers["anthropic-version"] ?? defaultAnthropicVersion,
+      ...(headers["anthropic-beta"] ? { "anthropic-beta": headers["anthropic-beta"] } : {}),
     }),
   },
   openai: { base: "https://api.openai.com", auth: (key) => ({ authorization: `Bearer ${key}` }) },
@@ -53,12 +58,13 @@ function bodyField(body: string | undefined, field: string): unknown {
 /** Which provider call this is, or undefined for a path the proxy doesn't serve. */
 function match(request: HttpRequest): Call | undefined {
   if (request.method !== "POST") return undefined;
+  const { headers, body = "" } = request;
   const gemini = geminiPath.exec(request.path);
   if (gemini) {
     const query = new URLSearchParams(request.query);
     query.delete("key"); // only the server's key is ever used
     const rest = query.toString();
-    return { provider: "gemini", upstreamPath: gemini[1]! + (rest ? `?${rest}` : ""), model: gemini[2], stream: gemini[3] === "streamGenerateContent" };
+    return { provider: "gemini", upstreamPath: gemini[1]! + (rest ? `?${rest}` : ""), body, headers, model: gemini[2], stream: gemini[3] === "streamGenerateContent" };
   }
   const plain: Record<string, Provider> = { "/ai/claude/v1/messages": "claude", "/ai/openai/v1/responses": "openai" };
   const provider = plain[request.path];
@@ -67,18 +73,34 @@ function match(request: HttpRequest): Call | undefined {
   return {
     provider,
     upstreamPath: request.path.slice(`/ai/${provider}`.length),
+    body,
+    headers,
     model: typeof model === "string" ? model : undefined,
     stream: bodyField(request.body, "stream") === true,
   };
 }
 
+/** The call with another model: in Gemini's path, or in the body of the other two. */
+function withModel(call: Call, model: string): Call {
+  if (call.provider === "gemini") {
+    return { ...call, model, upstreamPath: call.upstreamPath.replace(/\/models\/[^:]+:/, `/models/${model}:`) };
+  }
+  const body = { ...(JSON.parse(call.body) as Record<string, unknown>), model };
+  if (call.provider === "openai") return { ...call, model, body: JSON.stringify(body) };
+  // Claude's fallback fits only the model the app chose it for (Haiku models don't offer it).
+  const { fallbacks: _fallbacks, ...rest } = body as Record<string, unknown>;
+  const { "anthropic-beta": _beta, ...headers } = call.headers;
+  return { ...call, model, body: JSON.stringify(rest), headers };
+}
+
 export function aiRoute(deps: AiDeps) {
-  const { keys, allowedModels, timeoutMs = 55_000, defaultLimits, now = () => new Date() } = deps;
+  const { keys, models, allowedModels, timeoutMs = 55_000, defaultLimits, now = () => new Date() } = deps;
 
   return async (request: HttpRequest, log: Logger): Promise<HttpResponse | undefined> => {
-    const call = match(request);
+    let call = match(request);
     if (call === undefined) return undefined;
-    const { provider, model, stream } = call;
+    const { provider, stream } = call;
+    let model = call.model;
     const refuse = (status: number, reason: string, body: Record<string, unknown>, tester?: string) => {
       log.warn("ai.refused", { tester, provider, model, status, reason });
       return json(status, { ...body, requestId: request.requestId });
@@ -100,6 +122,12 @@ export function aiRoute(deps: AiDeps) {
     const key = await keys(provider);
     if (key === undefined) return refuse(503, "no_key", { error: "no_key" }, tester);
 
+    const chosen = (await models.read())[provider];
+    if (chosen !== undefined && chosen !== model && allowedModels[provider].includes(chosen)) {
+      call = withModel(call, chosen);
+      model = chosen;
+    }
+
     // Counted last, so a refused call never uses the tester's quota.
     const count = await deps.testers.countRequest(tester, now(), limitsFor(authorization.tester, defaultLimits));
     if (count === "missing") return refuse(401, "revoked", { error: "unauthorized", reason: "revoked" }, tester);
@@ -117,8 +145,8 @@ export function aiRoute(deps: AiDeps) {
     try {
       upstream = await fetch(base + call.upstreamPath, {
         method: "POST",
-        headers: { "content-type": "application/json", ...providerTable[provider].auth(key, request) },
-        body: request.body ?? "",
+        headers: { "content-type": "application/json", ...providerTable[provider].auth(key, call.headers) },
+        body: call.body,
         signal: abort.signal,
       });
     } catch (error) {

@@ -7,7 +7,7 @@ import { hashPassword } from "../../src/shared/passwords";
 import type { Provider } from "../../src/shared/providers";
 import { createProxyRoute } from "../../src/proxy/routes";
 import { newSigningKey } from "../../src/shared/tokens";
-import { lambdaId, logSink, memoryTesterStore, urlEvent } from "../helpers";
+import { allowedModels, lambdaId, logSink, memoryModelStore, memoryTesterStore, urlEvent } from "../helpers";
 
 export const password = "Rk7mPq2xWv9sTn4bHc3d";
 export const fakeKeys: Record<Provider, string> = {
@@ -23,6 +23,7 @@ export async function proxyWith(...testers: { username: string; status?: "active
     await store.create(tester.username, hash, new Date("2026-12-01T00:00:00Z"));
     if (tester.status === "disabled") await store.setStatus(tester.username, "disabled");
   }
+  const models = memoryModelStore();
   const clock = { now: new Date("2026-12-21T09:00:00Z") };
   const key = newSigningKey();
   const logs = logSink();
@@ -37,7 +38,8 @@ export async function proxyWith(...testers: { username: string; status?: "active
     signingKey: async () => key,
     now: () => clock.now,
     keys: async (provider) => keys[provider],
-    allowedModels: { gemini: ["gemini-3.8-flash"], claude: ["claude-haiku-5-5"], openai: ["gpt-6-luna"] },
+    allowedModels,
+    models: models.store,
     upstreams,
     timeoutMs: 2_000,
     defaultLimits: { daily: 3, monthly: 30 },
@@ -52,7 +54,7 @@ export async function proxyWith(...testers: { username: string; status?: "active
   const login = (username: string, pass = password) => call("POST", "/auth/login", {}, { username, password: pass });
   const token = async (username = "lan") => (JSON.parse((await login(username)).body) as { token: string }).token;
   const advance = (minutes: number) => (clock.now = new Date(clock.now.getTime() + minutes * 60_000));
-  return { store, profiles, key, logs, call, login, token, advance, clock, keys, upstreams };
+  return { store, profiles, key, logs, call, login, token, advance, clock, keys, upstreams, choices: models.choices };
 }
 
 export interface Received {

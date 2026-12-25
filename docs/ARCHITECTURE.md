@@ -127,7 +127,7 @@ flowchart TB
 
 Every response carries `x-request-id` (the app's own if it sent one); it is the key to the logs. Errors are JSON `{error, reason?, requestId}`: 400 `bad_request` (for Claude and OpenAI, a body without `model`), 401 `unauthorized` with `reason` `no_token`, `bad_token`, `expired` or `revoked`, 403 `disabled`, 404 `not_found` (unknown path; `reason: model_not_allowed` for a model not on the allowlist), 413 `too_large` (body over 6 MB), 429 limit reached (`reason`: `daily` or `monthly`), 502 `upstream_unreachable` (no answer within 55 s or no connection), 503 `no_key` (no key saved for that provider). A provider's own status, content type, `retry-after` and body are passed through unchanged, streamed as they arrive; Gemini's `key=` query parameter is dropped and only the server's key is sent.
 
-The request body goes to the provider unchanged; only the auth header changes. The app's providers therefore keep their request code (only the base address and auth header change). Models are checked against an allowlist (Terraform variable `allowed_models`) taken from the app's `ModelCatalog`.
+The request body goes to the provider unchanged; only the auth header changes. The one exception: when the owner chose a model for that AI in the admin page, it replaces the one the app asked for (in Gemini's path, or in the body's `model`). The app's providers therefore keep their request code (only the base address and auth header change). Models are checked against an allowlist (Terraform variable `allowed_models`) taken from the app's `ModelCatalog`.
 
 ### `admin`
 
@@ -145,6 +145,8 @@ All `/api` calls need `Authorization: Bearer <Cognito access token>`.
 | `DELETE /api/testers/{name}` | Delete the tester and their usage |
 | `GET /api/keys` | For each provider: set or not set, and when it was last changed (never the value) |
 | `PUT /api/keys/{provider}` `{key}` | Save a Gemini, Claude or OpenAI key |
+| `GET /api/models` | For each provider: the allowed models and the chosen one (`null` is Automatic) |
+| `PUT /api/models/{provider}` `{model}` | Choose the model for every tester and task, or `null` for Automatic |
 
 ## 5. Data model
 
@@ -155,6 +157,7 @@ One DynamoDB table, `engapp-testers`, partition key `pk`, sort key `sk`.
 | `TESTER#lan` | `PROFILE` | `passwordHash` (scrypt with salt and parameters), `status` (`active`, `disabled`), `dailyLimit`, `monthlyLimit` (absent = defaults), `failedSignIns`, `lockedUntil`, `tokenVersion`, `createdAt`, `lastUsedAt` |
 | `TESTER#lan` | `DAY#2026-12-21` | `requests`; `expiresAt` 40 days later (TTL) |
 | `TESTER#lan` | `MONTH#2026-12` | `requests`; `expiresAt` 400 days later (TTL) |
+| `SETTINGS` | `MODELS` | `gemini`, `claude`, `openai`: the chosen model; absent = Automatic |
 
 - Usernames: 3–32 characters, lower-case letters, digits, `-` and `_`.
 - Days and months are UTC.
@@ -253,3 +256,4 @@ Anything else needs the owner's approval first.
 | 2026-12-21 | BE-07: usage is counted in one DynamoDB transaction (day, month, `lastUsedAt`), retried up to 3 times on a transaction conflict, and only after every other check, so a missing key or a refused model never costs a tester quota. The admin list reads today's and this month's counts in the same scan as the profiles. |
 | 2026-12-25 | Deploys run only from the owner's Mac (owner's choice). Removed the GitHub OIDC provider, both `engapp-github-*` roles and `deploy.yml`, before anything was deployed; GitHub only runs the tests on pull requests. Replaces the 2026-12-21 decisions on GitHub deploys; git history has the code if automatic deploys are wanted later. |
 | 2026-12-25 | Every Function URL streams (`RESPONSE_STREAM`, fixed in `modules/lambda`). The first deploy showed the admin page empty: both Lambdas answer through `streamifyResponse`, and AWS drops that body on a `BUFFERED` URL. |
+| 2026-12-26 | BE-11: the owner's model choice is one item in the testers table, read on every AI call, so a change is live at once and no permission changes. A choice must be on `allowed_models`; one that leaves the list counts as Automatic. Claude's `fallbacks` and `anthropic-beta` are dropped when the model is replaced, because Haiku models don't offer them. |

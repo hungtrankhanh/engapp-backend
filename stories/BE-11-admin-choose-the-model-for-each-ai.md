@@ -7,7 +7,7 @@
 | Estimate | 1 day |
 | Depends on | [BE-04](BE-04-admin-set-the-ai-keys.md), [BE-06](BE-06-ai-proxy-forward-gemini-claude-openai-with-streaming.md) |
 | Unblocks | None |
-| Status | Planned |
+| Status | Green |
 
 ## User story
 
@@ -32,13 +32,13 @@ Today the app names the model for each task. Changing it means building the app 
 
 ## Acceptance criteria
 
-- [ ] Given no choice was made, when the app sends a request, then the model it asked for answers and the request is unchanged
-- [ ] Given I chose a model for an AI, when any tester's next request goes to that AI, then the chosen model answers, streamed or not
-- [ ] Given I chose a model for one AI, then the other two are not affected
-- [ ] Given I choose Automatic again, then the app's own model answers from the next request
-- [ ] Given the admin page, then each AI has a drop-down with Automatic and its allowed models, showing the current choice
-- [ ] Given a model that isn't on the allowlist, when it is sent to the admin API, then 400 and nothing changes
-- [ ] Given I change a model, then `admin.model_changed` is logged, and `ai.request` shows the model that really answered
+- [x] Given no choice was made, when the app sends a request, then the model it asked for answers and the request is unchanged
+- [x] Given I chose a model for an AI, when any tester's next request goes to that AI, then the chosen model answers, streamed or not
+- [x] Given I chose a model for one AI, then the other two are not affected
+- [x] Given I choose Automatic again, then the app's own model answers from the next request
+- [x] Given the admin page, then each AI has a drop-down with Automatic and its allowed models, showing the current choice
+- [x] Given a model that isn't on the allowlist, when it is sent to the admin API, then 400 and nothing changes
+- [x] Given I change a model, then `admin.model_changed` is logged, and `ai.request` shows the model that really answered
 
 ## Technical notes
 

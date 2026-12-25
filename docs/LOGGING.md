@@ -105,6 +105,7 @@ Every change an admin makes is logged at `INFO` with `admin` and `target`, so yo
 | `admin.tester_created`, `admin.tester_disabled`, `admin.tester_enabled`, `admin.password_reset`, `admin.tester_deleted` | tester |
 | `admin.limits_changed` | tester, with the new daily and monthly limits |
 | `admin.key_saved` | provider (never the key) |
+| `admin.model_changed` | provider, with the new `model` (`automatic` for none) |
 | `admin.denied` | `reason`: `no_token`, `bad_token`, `expired` (WARN) |
 
 ## 4. Levels and retention

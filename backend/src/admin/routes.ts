@@ -8,11 +8,15 @@ import page from "./page.html";
 import type { TesterStore } from "../shared/testers";
 import { testerRoutes } from "./testers";
 import { keyRoutes, type KeyStore } from "./keys";
+import { modelRoutes } from "./models";
+import type { AllowedModels, ModelStore } from "../shared/models";
 
 export interface AdminDeps {
   config: () => Promise<AdminConfig>;
   testers: TesterStore;
   keys: KeyStore;
+  models: ModelStore;
+  allowedModels: AllowedModels;
   verifier?: (config: AdminConfig) => Verify;
   nonce?: () => string;
   defaults?: Limits;
@@ -59,6 +63,8 @@ export function createRoute({
   config,
   testers,
   keys,
+  models,
+  allowedModels,
   verifier = reusedVerifier(),
   nonce = () => randomBytes(16).toString("base64"),
   defaults,
@@ -67,6 +73,7 @@ export function createRoute({
   const adminRoutes = [
     testerRoutes(testers, { ...(defaults ? { defaults } : {}), ...(now ? { now } : {}) }),
     keyRoutes(keys),
+    modelRoutes(models, allowedModels),
   ];
   return async (request, log) => {
     const notFound = () => json(404, { error: "not_found", requestId: request.requestId });

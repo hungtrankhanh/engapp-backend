@@ -1,7 +1,7 @@
 # BE-11 Admin: choose the model for each AI: implementation plan
 
 - **Story:** [BE-11](../stories/BE-11-admin-choose-the-model-for-each-ai.md)
-- **Status:** Planned <!-- Planned → Red → Green → Done (or Blocked) -->
+- **Status:** Green <!-- Planned → Red → Green → Done (or Blocked) -->
 - **Branch:** `main` (local commits; the owner pushes)
 - **Planned:** 2026-12-26 · **Done:** —
 
@@ -52,10 +52,35 @@ The drop-down itself is checked in a headless browser with the real page and rou
 
 ## 2. Red (tests written, seen failing)
 
+- Date: 2026-12-26
+- Command: `cd backend && npm test`, against typed stubs (the store reads nothing, the admin route answers nothing, the proxy ignores the store)
+- Failing tests (and why): 16. In `proxy/models.test.ts`: the replaced model for Gemini (2), Claude and OpenAI, the dropped fallback, Automatic again, the logged model. In `admin/models.test.ts`: the list, saving, the five bad models. Both `shared/models.test.ts` tests. `a choice for one AI leaves the others alone`, `a chosen model no longer allowed counts as Automatic`, the 404 and 401 cases passed already, because nothing was replaced or served.
+- The Terraform test was written before `ALLOWED_MODELS` was added to the admin Lambda, but only run after it.
+
 ## 3. Green (implementation, all tests passing)
+
+- Date: 2026-12-26
+- Result: backend 223 passed, 0 failed (21 files); `tsc` clean. Terraform: `fmt -check` clean, `validate` passes, `terraform test` 25 passed (in a clean copy, without the owner's settings file).
+- Browser check (headless Chrome, real routes and page, in-memory stores): three labelled drop-downs with Automatic first; a saved choice is shown after a reload of the list; Automatic again; no script errors or CSP violations.
+- Refactor done: none.
 
 ## 4. What actually changed
 
+As planned. Also: `test/admin/keys.test.ts`, `routes.test.ts` and `testers.test.ts` pass the new store to `createRoute` (no check changed), and the page is wider (72rem) for the new column and calls OpenAI "ChatGPT (OpenAI)".
+
 ## 5. Acceptance criteria → proof
 
+| AC | Proof |
+| --- | --- |
+| 1 | `%s gets the body unchanged with its own key header…` (existing), `Automatic again uses the app's model from the next request` |
+| 2 | `the chosen Gemini model replaces the one in the path` (streamed and not), `the chosen %s model replaces the one in the body, and the rest stays` |
+| 3 | `a choice for one AI leaves the others alone` |
+| 4 | `Automatic again…`, `PUT saves a choice, or Automatic…` |
+| 5 | `GET lists each AI's models and the choice`; browser check |
+| 6 | `a model that is … answers 400 and changes nothing` |
+| 7 | `PUT saves a choice…`, `ai.request and ai.response log the model that answers` |
+
 ## 6. Notes
+
+- Done after the owner deploys it and one reply comes from a chosen model.
+- The app's effort and token settings stay those of the model it asked for.

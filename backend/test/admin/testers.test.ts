@@ -3,13 +3,15 @@ import { cognitoVerify } from "../../src/admin/auth";
 import { createRoute } from "../../src/admin/routes";
 import { fromFunctionUrlEvent, serve } from "../../src/shared/http";
 import { checkPassword } from "../../src/shared/passwords";
-import { lambdaId, logSink, memoryKeyStore, memoryTesterStore, urlEvent } from "../helpers";
+import { allowedModels, lambdaId, logSink, memoryKeyStore, memoryModelStore, memoryTesterStore, urlEvent } from "../helpers";
 import { accessToken, config, jwks } from "./tokens";
 
 function setup() {
   const memory = memoryTesterStore();
   const sink = logSink();
   const route = createRoute({
+    models: memoryModelStore().store,
+    allowedModels,
     config: async () => config,
     verifier: (c) => cognitoVerify(c, jwks),
     testers: memory.store,

@@ -16,7 +16,7 @@ Three more stories change the iPhone app and live in the EngApp repository: **BE
 | 6 | [BE-06](BE-06-ai-proxy-forward-gemini-claude-openai-with-streaming.md) | AI proxy: forward Gemini, Claude and OpenAI calls with streaming | 3 | BE-04, BE-05 | Green |
 | 7 | [BE-07](BE-07-per-tester-limits-and-usage.md) | Per-tester limits and usage | 1 | BE-03, BE-06 | Green |
 | 8 | [BE-10](BE-10-go-live-with-testers.md) | Go live with testers | 1 | BE-07; app stories BE-08 and BE-09 in the EngApp repository | Blocked |
-| 9 | [BE-11](BE-11-admin-choose-the-model-for-each-ai.md) | Admin: choose the model for each AI | 1 | BE-04, BE-06 | Planned |
+| 9 | [BE-11](BE-11-admin-choose-the-model-for-each-ai.md) | Admin: choose the model for each AI | 1 | BE-04, BE-06 | Green |
 | 10 | [BE-12](BE-12-admin-choose-which-ais-each-tester-can-use.md) | Admin: choose which AIs each tester can use | 1 | BE-03, BE-07 | Planned |
 
 ## In the EngApp repository

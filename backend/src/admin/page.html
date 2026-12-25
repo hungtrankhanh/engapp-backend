@@ -12,7 +12,7 @@
   header { display: flex; align-items: center; justify-content: space-between; gap: 1rem;
            padding: 0.75rem 1.25rem; border-bottom: 1px solid var(--line); }
   h1 { font-size: 1.125rem; margin: 0; }
-  main { max-width: 56rem; margin: 0 auto; padding: 1.5rem 1.25rem; }
+  main { max-width: 72rem; margin: 0 auto; padding: 1.5rem 1.25rem; }
   button { font: inherit; padding: 0.5rem 1rem; min-height: 44px; border-radius: 8px; cursor: pointer;
            border: 1px solid var(--accent); background: var(--accent); color: #fff; }
   button.secondary { background: transparent; color: inherit; border-color: var(--line); }
@@ -20,7 +20,7 @@
   .account { display: flex; align-items: center; gap: 0.75rem; }
   #message { color: #b91c1c; min-height: 1.5em; }
   form.inline { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; margin: 1rem 0; }
-  input { font: inherit; padding: 0.5rem 0.75rem; min-height: 44px; border: 1px solid var(--line); border-radius: 8px; }
+  input, select { font: inherit; padding: 0.5rem 0.75rem; min-height: 44px; border: 1px solid var(--line); border-radius: 8px; }
   input[type="number"] { width: 7rem; }
   form.limits { margin: 0; }
   table { width: 100%; border-collapse: collapse; margin-top: 0.5rem; }
@@ -65,6 +65,7 @@
 
     <h2>AI keys</h2>
     <p class="muted">Saved encrypted in AWS and never shown again. Testers use them through the server; they never see them.</p>
+    <p class="muted">Model: with Automatic, the app picks the best one for each task. A model you choose answers every task of every tester; a cheaper one can make grammar checks less accurate.</p>
     <table id="keys"><tbody></tbody></table>
   </section>
 </main>
@@ -294,10 +295,38 @@ $("secret-done").addEventListener("click", () => {
 
 // --- AI keys ---------------------------------------------------------------------------------------
 
-const providerNames = { gemini: "Gemini", claude: "Claude", openai: "OpenAI" };
+const providerNames = { gemini: "Gemini", claude: "Claude", openai: "ChatGPT (OpenAI)" };
+
+function modelForm({ provider, allowed, chosen }) {
+  const form = document.createElement("form");
+  form.className = "inline";
+  const select = document.createElement("select");
+  select.setAttribute("aria-label", providerNames[provider] + " model");
+  select.append(new Option("Automatic", ""), ...allowed.map((model) => new Option(model, model)));
+  select.value = chosen ?? "";
+  const save = document.createElement("button");
+  save.type = "submit";
+  save.className = "secondary";
+  save.textContent = "Save model";
+  form.append(select, save);
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    api("/api/models/" + provider, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ model: select.value || null }),
+    })
+      .then(() => {
+        $("message").textContent = "";
+        return loadKeys();
+      })
+      .catch((error) => { $("message").textContent = error.message; });
+  });
+  return form;
+}
 
 async function loadKeys() {
-  const { keys } = await api("/api/keys");
+  const [{ keys }, { models }] = await Promise.all([api("/api/keys"), api("/api/models")]);
   const body = $("keys").tBodies[0];
   body.replaceChildren();
   for (const { provider, set, updatedAt } of keys) {
@@ -330,7 +359,9 @@ async function loadKeys() {
     });
     const td = document.createElement("td");
     td.append(form);
-    row.append(td);
+    const modelCell = cell("");
+    modelCell.append(modelForm(models.find((entry) => entry.provider === provider)));
+    row.append(td, modelCell);
   }
 }
 

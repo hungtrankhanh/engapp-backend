@@ -2,14 +2,16 @@ import { describe, expect, test } from "vitest";
 import { cognitoVerify, type AdminConfig } from "../../src/admin/auth";
 import { createRoute, type AdminDeps } from "../../src/admin/routes";
 import { fromFunctionUrlEvent, serve } from "../../src/shared/http";
-import { lambdaId, logSink, memoryKeyStore, memoryTesterStore, urlEvent } from "../helpers";
+import { allowedModels, lambdaId, logSink, memoryKeyStore, memoryModelStore, memoryTesterStore, urlEvent } from "../helpers";
 import { accessToken, config, jwks } from "./tokens";
 
 const verifier = (c: AdminConfig) => cognitoVerify(c, jwks);
 
 function call(method: string, path: string, headers: Record<string, string> = {}, deps: Partial<AdminDeps> = {}) {
   const sink = logSink();
-  const route = createRoute({ config: async () => config, verifier, testers: memoryTesterStore().store, keys: memoryKeyStore().store, nonce: () => "test-nonce", ...deps });
+  const route = createRoute({
+    models: memoryModelStore().store,
+    allowedModels, config: async () => config, verifier, testers: memoryTesterStore().store, keys: memoryKeyStore().store, nonce: () => "test-nonce", ...deps });
   const response = serve("admin", route, { write: sink.write })(
     fromFunctionUrlEvent(urlEvent(method, path, headers), lambdaId),
   );
@@ -52,7 +54,9 @@ describe("admin page", () => {
 
   test("a new nonce is made for every page by default", async () => {
     const deps = { nonce: undefined } as unknown as Partial<AdminDeps>;
-    const route = createRoute({ config: async () => config, verifier, testers: memoryTesterStore().store, keys: memoryKeyStore().store, ...deps });
+    const route = createRoute({
+    models: memoryModelStore().store,
+    allowedModels, config: async () => config, verifier, testers: memoryTesterStore().store, keys: memoryKeyStore().store, ...deps });
     const sink = logSink();
     const get = () => serve("admin", route, { write: sink.write })(fromFunctionUrlEvent(urlEvent("GET", "/"), lambdaId));
     const [a, b] = await Promise.all([get(), get()]);
