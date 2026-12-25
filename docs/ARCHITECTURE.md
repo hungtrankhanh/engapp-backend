@@ -68,7 +68,7 @@ Two Lambdas on purpose: the public `ai-proxy` can only read keys and testers and
 | Component | AWS resource | Settings |
 | --- | --- | --- |
 | `ai-proxy` | Lambda + Function URL (`RESPONSE_STREAM`, auth `NONE`, the code checks tokens) | nodejs24.x, arm64, 256 MB, timeout 60 s, optional reserved concurrency (`ai_proxy_reserved_concurrency`) |
-| `admin` | Lambda + Function URL (`BUFFERED`, auth `NONE`, the code checks Cognito tokens) | nodejs24.x, arm64, 256 MB, timeout 10 s |
+| `admin` | Lambda + Function URL (`RESPONSE_STREAM`, auth `NONE`, the code checks Cognito tokens) | nodejs24.x, arm64, 256 MB, timeout 10 s |
 | Admin sign-in | Cognito user pool, managed login, app client (code flow with PKCE) | No self sign-up, MFA required (authenticator app), one user |
 | Testers and usage | DynamoDB table `engapp-testers` | On-demand, TTL on usage items, point-in-time recovery off (no valuable history) |
 | Keys | Parameter Store SecureString `/engapp/keys/{gemini,claude,openai}`, `/engapp/token-signing-key` | Standard tier, AWS-managed KMS key |
@@ -252,3 +252,4 @@ Anything else needs the owner's approval first.
 | 2026-12-21 | BE-06: every AI reply, streamed or not, is relayed piece by piece from `fetch` into the Function URL response stream (one code path; `firstByteMs` measured on the first piece). Reserved concurrency is optional and off by default: new AWS accounts have a total of 10, and AWS refuses any reservation that leaves fewer than 10 unreserved, so a default would break the first deploy. The per-tester limits (BE-07) are the cost guard; set `ai_proxy_reserved_concurrency` once the account limit is raised. |
 | 2026-12-21 | BE-07: usage is counted in one DynamoDB transaction (day, month, `lastUsedAt`), retried up to 3 times on a transaction conflict, and only after every other check, so a missing key or a refused model never costs a tester quota. The admin list reads today's and this month's counts in the same scan as the profiles. |
 | 2026-12-25 | Deploys run only from the owner's Mac (owner's choice). Removed the GitHub OIDC provider, both `engapp-github-*` roles and `deploy.yml`, before anything was deployed; GitHub only runs the tests on pull requests. Replaces the 2026-12-21 decisions on GitHub deploys; git history has the code if automatic deploys are wanted later. |
+| 2026-12-25 | Every Function URL streams (`RESPONSE_STREAM`, fixed in `modules/lambda`). The first deploy showed the admin page empty: both Lambdas answer through `streamifyResponse`, and AWS drops that body on a `BUFFERED` URL. |

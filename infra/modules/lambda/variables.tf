@@ -8,15 +8,6 @@ variable "source_dir" {
   type        = string
 }
 
-variable "invoke_mode" {
-  description = "Function URL mode: RESPONSE_STREAM (ai-proxy) or BUFFERED."
-  type        = string
-  validation {
-    condition     = contains(["RESPONSE_STREAM", "BUFFERED"], var.invoke_mode)
-    error_message = "invoke_mode must be RESPONSE_STREAM or BUFFERED."
-  }
-}
-
 variable "timeout_seconds" {
   description = "Longest a request may run."
   type        = number

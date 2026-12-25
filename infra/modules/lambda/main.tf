@@ -69,7 +69,9 @@ resource "aws_lambda_function" "this" {
 resource "aws_lambda_function_url" "this" {
   function_name      = aws_lambda_function.this.function_name
   authorization_type = "NONE" # the code checks tokens (BE-02, BE-05)
-  invoke_mode        = var.invoke_mode
+  # Always streaming: backend/src/shared/stream.ts streams every reply, and AWS drops the body of a
+  # streamed reply when the URL is BUFFERED.
+  invoke_mode = "RESPONSE_STREAM"
 }
 
 # A public Function URL needs both permissions; the second only for calls made through the URL.

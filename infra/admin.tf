@@ -9,7 +9,6 @@ module "admin" {
   source          = "./modules/lambda"
   name            = "admin"
   source_dir      = "${path.module}/../backend/dist/admin"
-  invoke_mode     = "BUFFERED"
   timeout_seconds = 10
   environment = {
     ADMIN_CONFIG_PARAMETER = local.admin_config

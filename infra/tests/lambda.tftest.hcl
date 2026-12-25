@@ -15,7 +15,6 @@ mock_provider "archive" {}
 variables {
   name               = "ai-proxy"
   source_dir         = "../backend/dist/proxy"
-  invoke_mode        = "RESPONSE_STREAM"
   timeout_seconds    = 60
   log_level          = "INFO"
   log_retention_days = 30
