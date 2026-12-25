@@ -2,9 +2,9 @@
 
 Build order for the EngApp backend. One story at a time: plan, tests first (red), least code (green), tidy. Design: [docs/ARCHITECTURE.md](../docs/ARCHITECTURE.md).
 
-Two more stories change the iPhone app and live in the EngApp repository: **BE-08** (connect to the server in Settings, after BE-05) and **BE-09** (AI calls through the server with on-device fallback, after BE-06 and BE-07). BE-10 needs both.
+Three more stories change the iPhone app and live in the EngApp repository: **BE-08** (connect to the server in Settings, after BE-05) and **BE-09** (AI calls through the server with on-device fallback, after BE-06 and BE-07), which BE-10 needs, and **BE-13** (follow the server's choice of AI, after BE-12).
 
-## Testers (8 stories here, 14 days)
+## Testers (10 stories here, 16 days)
 
 | # | Story | Title | Days | Depends on | Status |
 | --- | --- | --- | --- | --- | --- |
@@ -16,6 +16,8 @@ Two more stories change the iPhone app and live in the EngApp repository: **BE-0
 | 6 | [BE-06](BE-06-ai-proxy-forward-gemini-claude-openai-with-streaming.md) | AI proxy: forward Gemini, Claude and OpenAI calls with streaming | 3 | BE-04, BE-05 | Green |
 | 7 | [BE-07](BE-07-per-tester-limits-and-usage.md) | Per-tester limits and usage | 1 | BE-03, BE-06 | Green |
 | 8 | [BE-10](BE-10-go-live-with-testers.md) | Go live with testers | 1 | BE-07; app stories BE-08 and BE-09 in the EngApp repository | Blocked |
+| 9 | [BE-11](BE-11-admin-choose-the-model-for-each-ai.md) | Admin: choose the model for each AI | 1 | BE-04, BE-06 | Planned |
+| 10 | [BE-12](BE-12-admin-choose-which-ais-each-tester-can-use.md) | Admin: choose which AIs each tester can use | 1 | BE-03, BE-07 | Planned |
 
 ## In the EngApp repository
 
@@ -23,3 +25,4 @@ Two more stories change the iPhone app and live in the EngApp repository: **BE-0
 | --- | --- | --- | --- |
 | BE-08 | App: connect to the EngApp server in Settings | 2 | BE-05 |
 | BE-09 | App: AI calls through the server, with on-device fallback | 2 | BE-06, BE-07, BE-08 |
+| BE-13 | App: follow the server's choice of AI | 2 | BE-12, BE-09 |
