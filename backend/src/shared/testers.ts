@@ -2,6 +2,7 @@
 // with an in-memory store and both Lambdas share one set of rules.
 import { DynamoDBClient, TransactionCanceledException } from "@aws-sdk/client-dynamodb";
 import { periodKeys, type Limits } from "./limits";
+import type { Provider } from "./providers";
 import {
   BatchWriteCommand,
   DynamoDBDocumentClient,
@@ -27,10 +28,12 @@ export interface TesterProfile {
   lastUsedAt?: string;
   dailyLimit?: number;
   monthlyLimit?: number;
+  /** The AIs the owner ticked (BE-12); absent = `defaultProviders`. */
+  providers?: readonly Provider[];
 }
 
 /** What the admin list may show: never the hash or sign-in counters. */
-export type TesterSummary = Pick<TesterProfile, "username" | "status" | "createdAt" | "lastUsedAt" | "dailyLimit" | "monthlyLimit"> & {
+export type TesterSummary = Pick<TesterProfile, "username" | "status" | "createdAt" | "lastUsedAt" | "dailyLimit" | "monthlyLimit" | "providers"> & {
   requestsToday: number;
   requestsThisMonth: number;
 };
@@ -48,6 +51,7 @@ export interface TesterStore {
   /** Adds one request to today and this month unless a limit is reached; all or nothing. */
   countRequest(username: string, now: Date, limits: Limits): Promise<CountResult>;
   setLimits(username: string, limits: Limits): Promise<boolean>;
+  setProviders(username: string, providers: readonly Provider[]): Promise<boolean>;
 }
 
 export const validUsername = /^[a-z0-9_-]{3,32}$/;
@@ -118,7 +122,7 @@ export function dynamoTesterStore(
           new ScanCommand({
             TableName: table,
             FilterExpression: "sk IN (:profile, :day, :month)",
-            ProjectionExpression: "pk, sk, username, #status, createdAt, lastUsedAt, dailyLimit, monthlyLimit, requests",
+            ProjectionExpression: "pk, sk, username, #status, createdAt, lastUsedAt, dailyLimit, monthlyLimit, providers, requests",
             ExpressionAttributeNames: { "#status": "status" },
             ExpressionAttributeValues: { ":profile": "PROFILE", ":day": day, ":month": month },
             ...(start ? { ExclusiveStartKey: start } : {}),
@@ -235,6 +239,8 @@ export function dynamoTesterStore(
         }
       }
     },
+
+    setProviders: (username, providers) => update(username, "SET providers = :providers", { ":providers": providers }),
 
     setLimits: (username, limits) =>
       update(username, "SET dailyLimit = :daily, monthlyLimit = :monthly", { ":daily": limits.daily, ":monthly": limits.monthly }),

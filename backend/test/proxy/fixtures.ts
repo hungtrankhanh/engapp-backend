@@ -4,7 +4,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import type { AddressInfo } from "node:net";
 import { fromFunctionUrlEvent, serve, type HttpResponse } from "../../src/shared/http";
 import { hashPassword } from "../../src/shared/passwords";
-import type { Provider } from "../../src/shared/providers";
+import { providers, type Provider } from "../../src/shared/providers";
 import { createProxyRoute } from "../../src/proxy/routes";
 import { newSigningKey } from "../../src/shared/tokens";
 import { allowedModels, lambdaId, logSink, memoryModelStore, memoryTesterStore, urlEvent } from "../helpers";
@@ -16,11 +16,13 @@ export const fakeKeys: Record<Provider, string> = {
   openai: "not-a-real-openai-key-0003",
 };
 
-export async function proxyWith(...testers: { username: string; status?: "active" | "disabled" }[]) {
+export async function proxyWith(...testers: { username: string; status?: "active" | "disabled"; providers?: Provider[] | "never set" }[]) {
   const { store, profiles } = memoryTesterStore();
   const hash = await hashPassword(password);
   for (const tester of testers) {
     await store.create(tester.username, hash, new Date("2026-12-01T00:00:00Z"));
+    // All three AIs unless the test says otherwise: most tests forward to each of them.
+    if (tester.providers !== "never set") await store.setProviders(tester.username, tester.providers ?? providers);
     if (tester.status === "disabled") await store.setStatus(tester.username, "disabled");
   }
   const models = memoryModelStore();

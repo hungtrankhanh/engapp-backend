@@ -5,7 +5,7 @@ import { json, type HttpRequest, type HttpResponse } from "../shared/http";
 import type { Logger } from "../shared/log";
 import { limitsFor, type Limits } from "../shared/limits";
 import type { AllowedModels, ModelStore } from "../shared/models";
-import type { Provider } from "../shared/providers";
+import { defaultProviders, providers, type Provider } from "../shared/providers";
 import { authorizeTester, type AuthorizeDeps } from "./authorize";
 
 export interface AiDeps extends AuthorizeDeps {
@@ -101,9 +101,11 @@ export function aiRoute(deps: AiDeps) {
     if (call === undefined) return undefined;
     const { provider, stream } = call;
     let model = call.model;
+    let told: Record<string, string> = {}; // what the app learns from every answer after the token check
     const refuse = (status: number, reason: string, body: Record<string, unknown>, tester?: string) => {
       log.warn("ai.refused", { tester, provider, model, status, reason });
-      return json(status, { ...body, requestId: request.requestId });
+      const response = json(status, { ...body, requestId: request.requestId });
+      return { ...response, headers: { ...response.headers, ...told } };
     };
 
     const authorization = await authorizeTester(request, deps);
@@ -114,12 +116,20 @@ export function aiRoute(deps: AiDeps) {
     }
     const tester = authorization.tester.username;
 
+    // The AIs the app may use now, first choice first: ticked by the owner and with a saved key (BE-12).
+    const allowed = authorization.tester.providers ?? defaultProviders;
+    const ticked = providers.filter((name) => allowed.includes(name));
+    const saved = await Promise.all(ticked.map(keys));
+    told = { "x-engapp-ai": ticked.filter((_, index) => saved[index] !== undefined).join(",") };
+    // 409, as the app signs the tester out on a 403.
+    if (!ticked.includes(provider)) return refuse(409, "provider_not_allowed", { error: "provider_not_allowed" }, tester);
+
     if (Buffer.byteLength(request.body ?? "") > maxBodyBytes) return refuse(413, "too_large", { error: "too_large" }, tester);
     if (model === undefined) return refuse(400, "no_model", { error: "bad_request", reason: "The JSON body needs a model" }, tester);
     if (!allowedModels[provider].includes(model)) {
       return refuse(404, "model_not_allowed", { error: "not_found", reason: "model_not_allowed" }, tester);
     }
-    const key = await keys(provider);
+    const key = saved[ticked.indexOf(provider)];
     if (key === undefined) return refuse(503, "no_key", { error: "no_key" }, tester);
 
     const chosen = (await models.read())[provider];
@@ -132,6 +142,7 @@ export function aiRoute(deps: AiDeps) {
     const count = await deps.testers.countRequest(tester, now(), limitsFor(authorization.tester, defaultLimits));
     if (count === "missing") return refuse(401, "revoked", { error: "unauthorized", reason: "revoked" }, tester);
     if (count !== "counted") {
+      told["x-engapp-limit"] = count; // tells it from a provider's own 429
       return refuse(429, `${count}_limit`, { error: "limit_reached", reason: count }, tester);
     }
 
@@ -153,11 +164,12 @@ export function aiRoute(deps: AiDeps) {
       clearTimeout(timer);
       const reason = abort.signal.aborted ? "timeout" : "upstream_error";
       log.error("ai.response", { tester, provider, model, status: 502, reason, error, durationMs: Date.now() - started });
-      return json(502, { error: "upstream_unreachable", requestId: request.requestId });
+      const response = json(502, { error: "upstream_unreachable", requestId: request.requestId });
+      return { ...response, headers: { ...response.headers, ...told } };
     }
 
     const upstreamRequestId = upstream.headers.get("request-id") ?? upstream.headers.get("x-request-id") ?? undefined;
-    const headers: Record<string, string> = { "content-type": upstream.headers.get("content-type") ?? "application/json" };
+    const headers: Record<string, string> = { ...told, "content-type": upstream.headers.get("content-type") ?? "application/json" };
     const retryAfter = upstream.headers.get("retry-after");
     if (retryAfter !== null) headers["retry-after"] = retryAfter;
 

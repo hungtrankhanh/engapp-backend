@@ -12,7 +12,7 @@
   header { display: flex; align-items: center; justify-content: space-between; gap: 1rem;
            padding: 0.75rem 1.25rem; border-bottom: 1px solid var(--line); }
   h1 { font-size: 1.125rem; margin: 0; }
-  main { max-width: 72rem; margin: 0 auto; padding: 1.5rem 1.25rem; }
+  main { max-width: 84rem; margin: 0 auto; padding: 1.5rem 1.25rem; }
   button { font: inherit; padding: 0.5rem 1rem; min-height: 44px; border-radius: 8px; cursor: pointer;
            border: 1px solid var(--accent); background: var(--accent); color: #fff; }
   button.secondary { background: transparent; color: inherit; border-color: var(--line); }
@@ -23,6 +23,8 @@
   input, select { font: inherit; padding: 0.5rem 0.75rem; min-height: 44px; border: 1px solid var(--line); border-radius: 8px; }
   input[type="number"] { width: 7rem; }
   form.limits { margin: 0; }
+  form.limits label { display: flex; align-items: center; gap: 0.375rem; min-height: 44px; }
+  input[type="checkbox"] { width: 1.25rem; min-height: 1.25rem; accent-color: var(--accent); }
   table { width: 100%; border-collapse: collapse; margin-top: 0.5rem; }
   th, td { text-align: left; padding: 0.5rem; border-bottom: 1px solid var(--line); vertical-align: middle; }
   td.actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
@@ -61,6 +63,7 @@
       <p><code id="secret-password"></code> <button type="button" class="secondary" id="copy">Copy</button>
          <button type="button" class="secondary" id="secret-done">Done</button></p>
     </div>
+    <p class="muted">AI: each tester uses the first ticked one that has a key, in the order Gemini, Claude, ChatGPT; the next one is the backup. With none ticked, the app uses on-device AI. Testers don't see this.</p>
     <div id="testers"><p class="muted">No testers yet.</p></div>
 
     <h2>AI keys</h2>
@@ -211,6 +214,41 @@ function limitsForm(name, daily, monthly) {
   return form;
 }
 
+function providersForm(name, ticked) {
+  const form = document.createElement("form");
+  form.className = "inline limits";
+  const boxes = Object.entries(providerNames).map(([provider, title]) => {
+    const box = document.createElement("input");
+    box.type = "checkbox";
+    box.value = provider;
+    box.checked = ticked.includes(provider);
+    box.setAttribute("aria-label", title + " for " + name);
+    const label = document.createElement("label");
+    label.append(box, title);
+    form.append(label);
+    return box;
+  });
+  const save = document.createElement("button");
+  save.type = "submit";
+  save.className = "secondary";
+  save.textContent = "Save AI";
+  form.append(save);
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    api("/api/testers/" + name + "/providers", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ providers: boxes.filter((box) => box.checked).map((box) => box.value) }),
+    })
+      .then(() => {
+        $("message").textContent = "";
+        return loadTesters();
+      })
+      .catch((error) => { $("message").textContent = error.message; });
+  });
+  return form;
+}
+
 async function loadTesters() {
   const { testers, defaults } = await api("/api/testers");
   const box = $("testers");
@@ -224,7 +262,7 @@ async function loadTesters() {
   }
   const table = document.createElement("table");
   const head = table.createTHead().insertRow();
-  for (const title of ["Tester", "Status", "Created", "Last used", "Today", "This month", "Limits (day, month)", ""]) {
+  for (const title of ["Tester", "Status", "Created", "Last used", "Today", "This month", "Limits (day, month)", "AI", ""]) {
     const th = document.createElement("th");
     th.textContent = title;
     head.append(th);
@@ -245,7 +283,9 @@ async function loadTesters() {
     );
     const limitsCell = cell("");
     limitsCell.append(limitsForm(name, daily, monthly));
-    row.append(limitsCell);
+    const providersCell = cell("");
+    providersCell.append(providersForm(name, tester.providers ?? defaults.providers));
+    row.append(limitsCell, providersCell);
     const actions = cell("", "actions");
     const enabled = tester.status === "active";
     actions.append(
@@ -295,7 +335,7 @@ $("secret-done").addEventListener("click", () => {
 
 // --- AI keys ---------------------------------------------------------------------------------------
 
-const providerNames = { gemini: "Gemini", claude: "Claude", openai: "ChatGPT (OpenAI)" };
+const providerNames = { gemini: "Gemini", claude: "Claude", openai: "ChatGPT" };
 
 function modelForm({ provider, allowed, chosen }) {
   const form = document.createElement("form");

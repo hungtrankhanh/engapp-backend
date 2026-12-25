@@ -44,6 +44,26 @@ describe("DynamoDB tester store", () => {
     });
   });
 
+  test("setProviders stores the ticks", async () => {
+    ddb.on(UpdateCommand).resolvesOnce({}).rejectsOnce(conditionFailed());
+
+    expect(await store().setProviders("lan", ["claude", "openai"])).toBe(true);
+    expect(await store().setProviders("nobody", [])).toBe(false);
+    expect(ddb.commandCalls(UpdateCommand)[0]!.args[0].input).toMatchObject({
+      Key: { pk: "TESTER#lan", sk: "PROFILE" },
+      UpdateExpression: "SET providers = :providers",
+      ConditionExpression: "attribute_exists(pk)",
+      ExpressionAttributeValues: { ":providers": ["claude", "openai"] },
+    });
+  });
+
+  test("list reads the ticks", async () => {
+    ddb.on(ScanCommand).resolves({ Items: [{ pk: "TESTER#lan", sk: "PROFILE", username: "lan", status: "active", createdAt: "a", providers: ["claude"] }] });
+
+    expect((await store().list(new Date("2026-12-21T09:00:00Z")))[0]!.providers).toEqual(["claude"]);
+    expect(ddb.commandCalls(ScanCommand)[0]!.args[0].input.ProjectionExpression).toContain("providers");
+  });
+
   test("list returns profiles with today's and this month's requests, without hashes, across pages", async () => {
     ddb
       .on(ScanCommand)

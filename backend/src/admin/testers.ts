@@ -4,6 +4,7 @@ import { json, jsonBody, type HttpRequest, type HttpResponse } from "../shared/h
 import type { Logger } from "../shared/log";
 import { hashPassword, newPassword } from "../shared/passwords";
 import { maxLimit, parseLimits, type Limits } from "../shared/limits";
+import { defaultProviders, parseProviders, providers } from "../shared/providers";
 import { validUsername, type TesterStore } from "../shared/testers";
 
 export interface TesterRouteOptions {
@@ -15,7 +16,7 @@ export interface TesterRouteOptions {
 
 export type AdminRoute = (request: HttpRequest, log: Logger, admin: string) => Promise<HttpResponse | undefined>;
 
-const testerPath = /^\/api\/testers\/([^/]+)(?:\/(disable|enable|reset-password|limits))?$/;
+const testerPath = /^\/api\/testers\/([^/]+)(?:\/(disable|enable|reset-password|limits|providers))?$/;
 
 export function testerRoutes(
   store: TesterStore,
@@ -32,7 +33,7 @@ export function testerRoutes(
     const audit = (event: string, target: string) => log.info(event, { admin, target });
 
     if (path === "/api/testers") {
-      if (method === "GET") return json(200, { testers: await store.list(now()), defaults });
+      if (method === "GET") return json(200, { testers: await store.list(now()), defaults: { ...defaults, providers: defaultProviders } });
       if (method !== "POST") return notFound();
 
       const username = (jsonBody(request) as { username?: unknown } | undefined)?.username;
@@ -74,6 +75,16 @@ export function testerRoutes(
       if (!(await store.setLimits(username, limits))) return notFound();
       audit("admin.limits_changed", username);
       return json(200, { username, dailyLimit: limits.daily, monthlyLimit: limits.monthly });
+    }
+    if (action === "providers") {
+      if (method !== "PUT") return notFound();
+      const ticked = parseProviders(jsonBody(request));
+      if (ticked === undefined) {
+        return json(400, { error: "bad_request", reason: `Providers: a list of ${providers.join(", ")}`, requestId });
+      }
+      if (!(await store.setProviders(username, ticked))) return notFound();
+      log.info("admin.providers_changed", { admin, target: username, providers: ticked.join(",") || "none" });
+      return json(200, { username, providers: ticked });
     }
     if (method !== "POST" || action === undefined) return notFound();
 

@@ -125,7 +125,9 @@ flowchart TB
 | `POST /ai/claude/v1/messages` | Bearer token | Forwards to Anthropic with `x-api-key` and `anthropic-version` |
 | `POST /ai/openai/v1/responses` | Bearer token | Forwards to OpenAI with `Authorization: Bearer <key>` |
 
-Every response carries `x-request-id` (the app's own if it sent one); it is the key to the logs. Errors are JSON `{error, reason?, requestId}`: 400 `bad_request` (for Claude and OpenAI, a body without `model`), 401 `unauthorized` with `reason` `no_token`, `bad_token`, `expired` or `revoked`, 403 `disabled`, 404 `not_found` (unknown path; `reason: model_not_allowed` for a model not on the allowlist), 413 `too_large` (body over 6 MB), 429 limit reached (`reason`: `daily` or `monthly`), 502 `upstream_unreachable` (no answer within 55 s or no connection), 503 `no_key` (no key saved for that provider). A provider's own status, content type, `retry-after` and body are passed through unchanged, streamed as they arrive; Gemini's `key=` query parameter is dropped and only the server's key is sent.
+Every response carries `x-request-id` (the app's own if it sent one); it is the key to the logs. Errors are JSON `{error, reason?, requestId}`: 400 `bad_request` (for Claude and OpenAI, a body without `model`), 401 `unauthorized` with `reason` `no_token`, `bad_token`, `expired` or `revoked`, 403 `disabled`, 404 `not_found` (unknown path; `reason: model_not_allowed` for a model not on the allowlist), 409 `provider_not_allowed` (the owner hasn't ticked that AI for the tester), 413 `too_large` (body over 6 MB), 429 limit reached (`reason`: `daily` or `monthly`), 502 `upstream_unreachable` (no answer within 55 s or no connection), 503 `no_key` (no key saved for that provider). A provider's own status, content type, `retry-after` and body are passed through unchanged, streamed as they arrive; Gemini's `key=` query parameter is dropped and only the server's key is sent.
+
+Every answer after the token check carries `x-engapp-ai`: the AIs the tester may use now, ticked and with a saved key, first choice first (`gemini,claude`; empty when there is none). The app follows it. A 429 for the tester's own limit also carries `x-engapp-limit` (`daily` or `monthly`); a provider's 429 doesn't.
 
 The request body goes to the provider unchanged; only the auth header changes. The one exception: when the owner chose a model for that AI in the admin page, it replaces the one the app asked for (in Gemini's path, or in the body's `model`). The app's providers therefore keep their request code (only the base address and auth header change). Models are checked against an allowlist (Terraform variable `allowed_models`) taken from the app's `ModelCatalog`.
 
@@ -142,6 +144,7 @@ All `/api` calls need `Authorization: Bearer <Cognito access token>`.
 | `POST /api/testers/{name}/disable`, `/enable` | Turn a tester off or on |
 | `POST /api/testers/{name}/reset-password` | New password, returned once |
 | `PUT /api/testers/{name}/limits` `{daily, monthly}` | Per-tester limits |
+| `PUT /api/testers/{name}/providers` `{providers}` | The AIs the tester may use: any of `gemini`, `claude`, `openai` |
 | `DELETE /api/testers/{name}` | Delete the tester and their usage |
 | `GET /api/keys` | For each provider: set or not set, and when it was last changed (never the value) |
 | `PUT /api/keys/{provider}` `{key}` | Save a Gemini, Claude or OpenAI key |
@@ -154,7 +157,7 @@ One DynamoDB table, `engapp-testers`, partition key `pk`, sort key `sk`.
 
 | pk | sk | Attributes |
 | --- | --- | --- |
-| `TESTER#lan` | `PROFILE` | `passwordHash` (scrypt with salt and parameters), `status` (`active`, `disabled`), `dailyLimit`, `monthlyLimit` (absent = defaults), `failedSignIns`, `lockedUntil`, `tokenVersion`, `createdAt`, `lastUsedAt` |
+| `TESTER#lan` | `PROFILE` | `passwordHash` (scrypt with salt and parameters), `status` (`active`, `disabled`), `dailyLimit`, `monthlyLimit` (absent = defaults), `providers` (absent = Gemini only), `failedSignIns`, `lockedUntil`, `tokenVersion`, `createdAt`, `lastUsedAt` |
 | `TESTER#lan` | `DAY#2026-12-21` | `requests`; `expiresAt` 40 days later (TTL) |
 | `TESTER#lan` | `MONTH#2026-12` | `requests`; `expiresAt` 400 days later (TTL) |
 | `SETTINGS` | `MODELS` | `gemini`, `claude`, `openai`: the chosen model; absent = Automatic |
@@ -257,3 +260,4 @@ Anything else needs the owner's approval first.
 | 2026-12-25 | Deploys run only from the owner's Mac (owner's choice). Removed the GitHub OIDC provider, both `engapp-github-*` roles and `deploy.yml`, before anything was deployed; GitHub only runs the tests on pull requests. Replaces the 2026-12-21 decisions on GitHub deploys; git history has the code if automatic deploys are wanted later. |
 | 2026-12-25 | Every Function URL streams (`RESPONSE_STREAM`, fixed in `modules/lambda`). The first deploy showed the admin page empty: both Lambdas answer through `streamifyResponse`, and AWS drops that body on a `BUFFERED` URL. |
 | 2026-12-26 | BE-11: the owner's model choice is one item in the testers table, read on every AI call, so a change is live at once and no permission changes. A choice must be on `allowed_models`; one that leaves the list counts as Automatic. Claude's `fallbacks` and `anthropic-beta` are dropped when the model is replaced, because Haiku models don't offer them. |
+| 2026-12-26 | BE-12: the owner ticks the AIs each tester may use; testers without a choice have Gemini only. The app learns its list from the `x-engapp-ai` header on every AI answer, so a change needs no new sign-in, polling or route. An unticked AI answers 409, not 403, because the app signs the tester out on a 403. The order is fixed: Gemini, Claude, ChatGPT. |

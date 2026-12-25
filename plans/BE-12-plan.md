@@ -1,7 +1,7 @@
 # BE-12 Admin: choose which AIs each tester can use: implementation plan
 
 - **Story:** [BE-12](../stories/BE-12-admin-choose-which-ais-each-tester-can-use.md)
-- **Status:** Planned <!-- Planned → Red → Green → Done (or Blocked) -->
+- **Status:** Green <!-- Planned → Red → Green → Done (or Blocked) -->
 - **Branch:** `main` (local commits; the owner pushes)
 - **Planned:** 2026-12-26 · **Done:** —
 
@@ -50,10 +50,35 @@ The checkboxes are checked in a headless browser with the real page and routes (
 
 ## 2. Red (tests written, seen failing)
 
+- Date: 2026-12-26
+- Command: `cd backend && npm test`, against typed stubs (`setProviders` does nothing, no route, the proxy ignores the ticks)
+- Failing tests (and why): 14. In `proxy/providers.test.ts`: the 409, the Gemini-only default, changed ticks, the list header, none ticked, the limit header. In `admin/testers.test.ts`: saving, the list, the four bad bodies. In `shared/testers.test.ts`: `setProviders`, reading the ticks. A ticked Claude or OpenAI, the 404s and `without a good token the list isn't given` passed already.
+- Existing test changed, and why: the exact check of the list's `defaults` gained `providers: ["gemini"]`, which this story adds. The proxy fixture ticks all three AIs, as planned.
+
 ## 3. Green (implementation, all tests passing)
+
+- Date: 2026-12-26
+- Result: backend 241 passed, 0 failed (22 files); `tsc` clean. Terraform: `fmt -check` clean, `terraform test` 25 passed (in a clean copy).
+- Browser check (headless Chrome, real routes and page): three boxes labelled per tester, Gemini ticked by default; saving changes one tester only; none ticked stays none; the BE-11 drop-downs still work; no script errors or CSP violations.
+- Refactor done: none.
 
 ## 4. What actually changed
 
+As planned. Also: `backend/src/shared/log.ts` allows the new log field `providers`; `infra` needed no change.
+
 ## 5. Acceptance criteria → proof
 
+| AC | Proof |
+| --- | --- |
+| 1 | `an AI that isn't ticked answers 409, reaches no provider and isn't counted` |
+| 2 | `a ticked claude / openai answers` |
+| 3 | `a tester without a choice has Gemini only` |
+| 4 | `changed ticks apply to the next request with the same token` |
+| 5 | `answers and refusals list the ticked AIs with a key, in the fixed order`, `no AI ticked gives an empty list` |
+| 6 | `only the tester's own limit carries x-engapp-limit` |
+| 7 | `PUT providers stores them…`, `the list shows each tester's AIs…`, the 409 test's log check; browser check |
+
 ## 6. Notes
+
+- Done after the owner deploys it and app BE-13 is installed.
+- From the deploy on, testers have Gemini only until the owner ticks more. The app only calls Gemini today, so nobody loses anything.

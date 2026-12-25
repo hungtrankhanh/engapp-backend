@@ -54,13 +54,14 @@ export function memoryTesterStore() {
       const { day, month } = periodKeys(now);
       return [...profiles.values()]
         .sort((a, b) => a.username.localeCompare(b.username))
-        .map(({ username, status, createdAt, lastUsedAt, dailyLimit, monthlyLimit }) => ({
+        .map(({ username, status, createdAt, lastUsedAt, dailyLimit, monthlyLimit, providers }) => ({
           username,
           status,
           createdAt,
           ...(lastUsedAt === undefined ? {} : { lastUsedAt }),
           ...(dailyLimit === undefined ? {} : { dailyLimit }),
           ...(monthlyLimit === undefined ? {} : { monthlyLimit }),
+          ...(providers === undefined ? {} : { providers }),
           requestsToday: usage.get(`${username}|${day}`) ?? 0,
           requestsThisMonth: usage.get(`${username}|${month}`) ?? 0,
         }));
@@ -110,6 +111,12 @@ export function memoryTesterStore() {
       usage.set(`${username}|${month}`, thisMonth + 1);
       profile.lastUsedAt = now.toISOString();
       return "counted";
+    },
+    async setProviders(username, providers) {
+      const profile = profiles.get(username);
+      if (profile === undefined) return false;
+      profile.providers = providers;
+      return true;
     },
     async setLimits(username, limits) {
       const profile = profiles.get(username);

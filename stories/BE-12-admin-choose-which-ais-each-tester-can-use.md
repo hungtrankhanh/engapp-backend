@@ -7,7 +7,7 @@
 | Estimate | 1 day |
 | Depends on | [BE-03](BE-03-admin-create-and-manage-testers.md), [BE-07](BE-07-per-tester-limits-and-usage.md) |
 | Unblocks | app BE-13 |
-| Status | Planned |
+| Status | Green |
 
 ## User story
 
@@ -32,13 +32,13 @@ The three AIs have different prices and quality. Today every tester with a token
 
 ## Acceptance criteria
 
-- [ ] Given a tester with only Claude ticked, when the app calls Gemini, then 409 `provider_not_allowed`, nothing reaches Gemini and the request isn't counted
-- [ ] Given a tester with Claude ticked, when the app calls Claude, then Claude answers
-- [ ] Given a tester created before this story, then only Gemini works for them
-- [ ] Given I change the ticks, then the tester's next request follows them, without a new sign-in
-- [ ] Given Gemini and Claude are ticked and both have keys, then every AI answer carries `x-engapp-ai: gemini,claude`; an AI without a saved key is left out; with none it is empty
-- [ ] Given the tester is over their own limit, then the 429 carries `x-engapp-limit`; a provider's own 429 doesn't
-- [ ] Given the admin list, then it shows each tester's ticks; a change logs `admin.providers_changed` and a refusal logs `ai.refused` with `provider_not_allowed`
+- [x] Given a tester with only Claude ticked, when the app calls Gemini, then 409 `provider_not_allowed`, nothing reaches Gemini and the request isn't counted
+- [x] Given a tester with Claude ticked, when the app calls Claude, then Claude answers
+- [x] Given a tester created before this story, then only Gemini works for them
+- [x] Given I change the ticks, then the tester's next request follows them, without a new sign-in
+- [x] Given Gemini and Claude are ticked and both have keys, then every AI answer carries `x-engapp-ai: gemini,claude`; an AI without a saved key is left out; with none it is empty
+- [x] Given the tester is over their own limit, then the 429 carries `x-engapp-limit`; a provider's own 429 doesn't
+- [x] Given the admin list, then it shows each tester's ticks; a change logs `admin.providers_changed` and a refusal logs `ai.refused` with `provider_not_allowed`
 
 ## Technical notes
 

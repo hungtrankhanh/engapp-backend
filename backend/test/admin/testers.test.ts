@@ -202,7 +202,59 @@ describe("admin limits and usage", () => {
     memory.usage.set("lan|MONTH#2026-12", 57);
 
     const list = await call("GET", "/api/testers");
-    expect(list.body.defaults).toEqual({ daily: 300, monthly: 3000 });
+    expect(list.body.defaults).toEqual({ daily: 300, monthly: 3000, providers: ["gemini"] });
     expect(list.body.testers[0]).toMatchObject({ username: "lan", dailyLimit: 100, monthlyLimit: 1000, requestsToday: 7, requestsThisMonth: 57 });
+  });
+});
+
+describe("which AIs a tester can use", () => {
+  test("PUT providers stores them in the fixed order and logs admin.providers_changed", async () => {
+    const { call, memory, logs } = setup();
+    await call("POST", "/api/testers", { username: "lan" });
+
+    expect(await call("PUT", "/api/testers/lan/providers", { providers: ["openai", "gemini", "openai"] })).toMatchObject({
+      status: 200,
+      body: { username: "lan", providers: ["gemini", "openai"] },
+    });
+    expect(memory.profiles.get("lan")!.providers).toEqual(["gemini", "openai"]);
+    expect((await call("PUT", "/api/testers/lan/providers", { providers: [] })).body.providers).toEqual([]);
+
+    const changes = logs.filter((line) => line["event"] === "admin.providers_changed");
+    expect(changes).toMatchObject([
+      { level: "INFO", admin: "owner@example.com", target: "lan", providers: "gemini,openai" },
+      { level: "INFO", admin: "owner@example.com", target: "lan", providers: "none" },
+    ]);
+  });
+
+  test("the list shows each tester's AIs, and the default for the others", async () => {
+    const { call } = setup();
+    await call("POST", "/api/testers", { username: "lan" });
+    await call("POST", "/api/testers", { username: "minh" });
+    await call("PUT", "/api/testers/lan/providers", { providers: ["claude"] });
+
+    const { body } = await call("GET", "/api/testers");
+    expect(body.testers.map((tester: { providers?: string[] }) => tester.providers)).toEqual([["claude"], undefined]);
+    expect(body.defaults.providers).toEqual(["gemini"]);
+  });
+
+  test.each([
+    ["an unknown AI", { providers: ["mistral"] }],
+    ["not a list", { providers: "gemini" }],
+    ["not names", { providers: [1] }],
+    ["missing", {}],
+  ])("bad providers (%s) answer 400 and change nothing", async (_case, body) => {
+    const { call, memory } = setup();
+    await call("POST", "/api/testers", { username: "lan" });
+    const response = await call("PUT", "/api/testers/lan/providers", body);
+
+    expect(response.status).toBe(400);
+    expect(response.body).toMatchObject({ error: "bad_request", reason: expect.stringContaining("gemini, claude, openai") });
+    expect(memory.profiles.get("lan")!.providers).toBeUndefined();
+  });
+
+  test("an unknown tester or another method answers 404", async () => {
+    const { call } = setup();
+    expect((await call("PUT", "/api/testers/nobody/providers", { providers: [] })).status).toBe(404);
+    expect((await call("GET", "/api/testers/lan/providers")).status).toBe(404);
   });
 });

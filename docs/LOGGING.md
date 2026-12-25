@@ -61,7 +61,8 @@ Each line is one flat JSON object that the shared logger (`backend/src/shared/lo
 | `status` | response lines | Status sent back to the app or browser |
 | `upstreamStatus`, `upstreamRequestId` | AI calls | The provider's status and its own request ID |
 | `durationMs`, `firstByteMs` | response lines | Total time; time until the first streamed piece |
-| `reason` | refusals and errors | Short code: `bad_token`, `expired`, `revoked`, `disabled`, `locked`, `wrong_credentials`, `daily_limit`, `monthly_limit`, `model_not_allowed`, `no_key`, `upstream_error`, `client_closed`, … |
+| `providers` | `admin.providers_changed` | The AIs ticked for the tester |
+| `reason` | refusals and errors | Short code: `bad_token`, `expired`, `revoked`, `disabled`, `locked`, `wrong_credentials`, `daily_limit`, `monthly_limit`, `provider_not_allowed`, `model_not_allowed`, `no_key`, `upstream_error`, `client_closed`, … |
 | `error` | `ERROR` lines | Error name and message, and the stack trace (logs only, never in a response) |
 | `coldStart` | first line of a cold start | `true` when the Lambda just started (explains slow first replies) |
 | `target` | admin actions | The tester or provider acted on (`lan`, `gemini`) |
@@ -82,7 +83,7 @@ Request or reply bodies (chat text, photos), passwords, password hashes, tokens,
 | `login.failed` | WARN | `tester` (as typed), `reason`: `wrong_credentials`, `locked`, `disabled` |
 | `login.locked` | WARN | `tester`, `lockedUntil` (the 5th wrong password in a row) |
 | `ai.request` | INFO | `tester`, `provider`, `model`, `stream` |
-| `ai.refused` | WARN | `reason`: `no_token`, `bad_token`, `expired`, `revoked`, `disabled`, `daily_limit`, `monthly_limit`, `model_not_allowed`, `no_key` |
+| `ai.refused` | WARN | `reason`: `no_token`, `bad_token`, `expired`, `revoked`, `disabled`, `daily_limit`, `monthly_limit`, `provider_not_allowed`, `model_not_allowed`, `no_key` |
 | `ai.response` | INFO (2xx), WARN (4xx), ERROR (5xx) | `status`, `upstreamStatus`, `upstreamRequestId`, `durationMs`, `firstByteMs`; for 502, `reason` `timeout` or `upstream_error` |
 | `ai.stream_aborted` | WARN | `reason`: `client_closed`, `upstream_closed`, `timeout`; `bytes` sent so far |
 | `params.refreshed` | DEBUG | Which parameter names were re-read (never values) |
@@ -104,6 +105,7 @@ Every change an admin makes is logged at `INFO` with `admin` and `target`, so yo
 | --- | --- |
 | `admin.tester_created`, `admin.tester_disabled`, `admin.tester_enabled`, `admin.password_reset`, `admin.tester_deleted` | tester |
 | `admin.limits_changed` | tester, with the new daily and monthly limits |
+| `admin.providers_changed` | tester, with the new `providers` (`none` when empty) |
 | `admin.key_saved` | provider (never the key) |
 | `admin.model_changed` | provider, with the new `model` (`automatic` for none) |
 | `admin.denied` | `reason`: `no_token`, `bad_token`, `expired` (WARN) |
