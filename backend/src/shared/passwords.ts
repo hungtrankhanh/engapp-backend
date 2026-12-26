@@ -1,8 +1,7 @@
-// Tester passwords: made here (20 characters, no look-alike letters), stored only as scrypt hashes
+// Tester passwords: chosen by the owner (BE-14), stored only as scrypt hashes
 // with their salt and parameters, and compared in constant time.
-import { randomBytes, randomInt, scrypt, timingSafeEqual, type ScryptOptions } from "node:crypto";
+import { randomBytes, scrypt, timingSafeEqual, type ScryptOptions } from "node:crypto";
 
-const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789"; // no I, O, l, 0, 1
 const cost = { N: 16384, r: 8, p: 1 }; // about 16 MB and tens of milliseconds per check
 const keyLength = 32;
 
@@ -14,9 +13,8 @@ function derive(password: string, salt: Buffer, options: ScryptOptions): Promise
   });
 }
 
-export function newPassword(): string {
-  return Array.from({ length: 20 }, () => alphabet[randomInt(alphabet.length)]).join("");
-}
+/** Keyboard characters only: the same accented letter can be typed as different characters on a Mac and an iPhone. */
+export const validPassword = /^[!-~]{8,64}$/;
 
 export async function hashPassword(password: string): Promise<string> {
   const salt = randomBytes(16);

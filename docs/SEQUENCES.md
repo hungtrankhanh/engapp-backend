@@ -75,15 +75,14 @@ sequenceDiagram
     participant Admin as admin Lambda
     participant DDB as DynamoDB
 
-    Owner->>Page: Create tester "lan"
-    Page->>Admin: POST /api/testers {username: "lan"} + token
-    Admin->>Admin: Verify token, check the username format
-    Admin->>Admin: Make a 20-character password, hash it (scrypt)
+    Owner->>Page: Create tester "lan" with a password
+    Page->>Admin: POST /api/testers {username: "lan", password: "…"} + token
+    Admin->>Admin: Verify token, check the username and password format
+    Admin->>Admin: Hash the password (scrypt)
     Admin->>DDB: Put TESTER#lan / PROFILE, only if it doesn't exist
     alt new username
         DDB-->>Admin: OK
-        Admin-->>Page: {username: "lan", password: "…"} (once)
-        Page-->>Owner: Shows the password once, with Copy
+        Admin-->>Page: {username: "lan"}
         Owner-->>Owner: Sends username and password to the tester
     else username taken
         DDB-->>Admin: Condition failed
@@ -104,10 +103,10 @@ sequenceDiagram
     Page->>Admin: POST /api/testers/lan/disable
     Admin->>DDB: status = disabled
     Note over DDB: The proxy checks status on every call,<br/>so lan's next request gets 403.
-    Owner->>Page: Reset password for lan
-    Page->>Admin: POST /api/testers/lan/reset-password
+    Owner->>Page: Type a new password for lan
+    Page->>Admin: POST /api/testers/lan/reset-password {password}
     Admin->>DDB: New hash, tokenVersion + 1, unlock
-    Admin-->>Page: New password (once)
+    Admin-->>Page: OK
     Note over DDB: Old tokens stop working (tokenVersion changed).
     Owner->>Page: Delete lan (confirm)
     Page->>Admin: DELETE /api/testers/lan

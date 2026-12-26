@@ -6,6 +6,9 @@ import { checkPassword } from "../../src/shared/passwords";
 import { allowedModels, lambdaId, logSink, memoryKeyStore, memoryModelStore, memoryTesterStore, urlEvent } from "../helpers";
 import { accessToken, config, jwks } from "./tokens";
 
+const password = "lan-first-2026";
+const newPassword = "lan-Second!2026";
+
 function setup() {
   const memory = memoryTesterStore();
   const sink = logSink();
@@ -32,14 +35,13 @@ function setup() {
 }
 
 describe("admin tester routes", () => {
-  test("create returns the password once and the list shows the tester active", async () => {
+  test("create stores the hash of the given password and the list shows the tester active", async () => {
     const { call, memory } = setup();
-    const created = await call("POST", "/api/testers", { username: "lan" });
+    const created = await call("POST", "/api/testers", { username: "lan", password });
 
     expect(created.status).toBe(201);
-    expect(created.body.username).toBe("lan");
-    expect(created.body.password).toMatch(/^[A-HJ-NP-Za-km-z2-9]{20}$/);
-    expect(await checkPassword(created.body.password, memory.profiles.get("lan")!.passwordHash)).toBe(true);
+    expect(created.body).toEqual({ username: "lan" });
+    expect(await checkPassword(password, memory.profiles.get("lan")!.passwordHash)).toBe(true);
 
     const list = await call("GET", "/api/testers");
     expect(list.status).toBe(200);
@@ -50,13 +52,12 @@ describe("admin tester routes", () => {
 
   test("creating an existing username answers 409 and changes nothing", async () => {
     const { call, memory } = setup();
-    await call("POST", "/api/testers", { username: "lan" });
+    await call("POST", "/api/testers", { username: "lan", password });
     const before = { ...memory.profiles.get("lan")! };
 
-    const again = await call("POST", "/api/testers", { username: "lan" });
+    const again = await call("POST", "/api/testers", { username: "lan", password });
     expect(again.status).toBe(409);
     expect(again.body).toMatchObject({ error: "username_taken" });
-    expect(again.body.password).toBeUndefined();
     expect(memory.profiles.get("lan")).toEqual(before);
   });
 
@@ -77,22 +78,42 @@ describe("admin tester routes", () => {
     expect(memory.profiles.size).toBe(0);
   });
 
-  test("reset returns a new password; the old one no longer matches", async () => {
+  test("changing the password: the new one matches, the old one doesn't, and old tokens end", async () => {
     const { call, memory } = setup();
-    const created = await call("POST", "/api/testers", { username: "lan" });
-    const reset = await call("POST", "/api/testers/lan/reset-password");
+    await call("POST", "/api/testers", { username: "lan", password });
+    const reset = await call("POST", "/api/testers/lan/reset-password", { password: newPassword });
 
     expect(reset.status).toBe(200);
-    expect(reset.body.password).not.toBe(created.body.password);
+    expect(reset.body).toEqual({ username: "lan" });
     const hash = memory.profiles.get("lan")!.passwordHash;
-    expect(await checkPassword(created.body.password, hash)).toBe(false);
-    expect(await checkPassword(reset.body.password, hash)).toBe(true);
+    expect(await checkPassword(password, hash)).toBe(false);
+    expect(await checkPassword(newPassword, hash)).toBe(true);
     expect(memory.profiles.get("lan")!.tokenVersion).toBe(2);
+  });
+
+  test.each([
+    ["missing", {}],
+    ["not a string", { password: 12345678 }],
+    ["too short", { password: "lan2026" }],
+    ["too long", { password: "a".repeat(65) }],
+    ["with a space", { password: "lan 2026 x" }],
+    ["with an accent", { password: "mậtkhẩu2026" }],
+  ])("a password that is %s answers 400 and changes nothing", async (_name, body) => {
+    const { call, memory } = setup();
+    const created = await call("POST", "/api/testers", { username: "minh", ...body });
+    expect(created.status).toBe(400);
+    expect(created.body).toMatchObject({ error: "bad_request", reason: expect.stringContaining("8 to 64") });
+    expect(memory.profiles.size).toBe(0);
+
+    await call("POST", "/api/testers", { username: "lan", password });
+    const before = { ...memory.profiles.get("lan")! };
+    expect((await call("POST", "/api/testers/lan/reset-password", body)).status).toBe(400);
+    expect(memory.profiles.get("lan")).toEqual(before);
   });
 
   test("disable then enable shows the status each time", async () => {
     const { call } = setup();
-    await call("POST", "/api/testers", { username: "lan" });
+    await call("POST", "/api/testers", { username: "lan", password });
 
     expect((await call("POST", "/api/testers/lan/disable")).body).toEqual({ username: "lan", status: "disabled" });
     expect((await call("GET", "/api/testers")).body.testers[0].status).toBe("disabled");
@@ -102,7 +123,7 @@ describe("admin tester routes", () => {
 
   test("delete removes the tester and their usage; a missing tester answers 404", async () => {
     const { call, memory } = setup();
-    await call("POST", "/api/testers", { username: "lan" });
+    await call("POST", "/api/testers", { username: "lan", password });
     memory.usage.set("lan|DAY#2026-12-21", 3);
 
     expect((await call("DELETE", "/api/testers/lan")).status).toBe(200);
@@ -122,33 +143,29 @@ describe("admin tester routes", () => {
     ["GET", "/api/testers/lan/disable"],
   ])("%s %s answers 404", async (method, path) => {
     const { call } = setup();
-    expect((await call(method, path)).status).toBe(404);
+    expect((await call(method, path, method === "POST" ? { password } : undefined)).status).toBe(404);
   });
 
-  test("no response or log line contains a hash or a plain password except the one-time reply", async () => {
+  test("no response or log line contains a hash or a password", async () => {
     const { call, memory, raw } = setup();
-    const created = await call("POST", "/api/testers", { username: "lan" });
-    const reset = await call("POST", "/api/testers/lan/reset-password");
-    const list = await call("GET", "/api/testers");
+    const replies = [
+      await call("POST", "/api/testers", { username: "lan", password }),
+      await call("POST", "/api/testers/lan/reset-password", { password: newPassword }),
+      await call("GET", "/api/testers"),
+    ];
     const hash = memory.profiles.get("lan")!.passwordHash;
 
-    expect(list.raw).not.toContain("scrypt$");
-    expect(list.raw).not.toContain(created.body.password);
-    expect(list.raw).not.toContain(reset.body.password);
-    expect(reset.raw).not.toContain(created.body.password);
-    for (const line of raw) {
-      expect(line).not.toContain(hash);
-      expect(line).not.toContain(created.body.password);
-      expect(line).not.toContain(reset.body.password);
+    for (const text of [...replies.map((reply) => reply.raw), ...raw]) {
+      for (const secret of [hash, "scrypt$", password, newPassword]) expect(text).not.toContain(secret);
     }
   });
 
   test("each action writes its audit line with the admin and the tester", async () => {
     const { call, logs } = setup();
-    await call("POST", "/api/testers", { username: "lan" });
+    await call("POST", "/api/testers", { username: "lan", password });
     await call("POST", "/api/testers/lan/disable");
     await call("POST", "/api/testers/lan/enable");
-    await call("POST", "/api/testers/lan/reset-password");
+    await call("POST", "/api/testers/lan/reset-password", { password: newPassword });
     await call("DELETE", "/api/testers/lan");
 
     const audit = logs.filter((l) => String(l["event"]).startsWith("admin.") && l["event"] !== "admin.denied");
@@ -164,7 +181,7 @@ describe("admin tester routes", () => {
 
   test("the tester routes need a signed-in admin", async () => {
     const { call, memory } = setup();
-    expect((await call("POST", "/api/testers", { username: "lan" }, false)).status).toBe(401);
+    expect((await call("POST", "/api/testers", { username: "lan", password }, false)).status).toBe(401);
     expect((await call("GET", "/api/testers", undefined, false)).status).toBe(401);
     expect(memory.profiles.size).toBe(0);
   });
@@ -173,7 +190,7 @@ describe("admin tester routes", () => {
 describe("admin limits and usage", () => {
   test("PUT limits stores them and logs admin.limits_changed", async () => {
     const { call, memory, logs } = setup();
-    await call("POST", "/api/testers", { username: "lan" });
+    await call("POST", "/api/testers", { username: "lan", password });
     const response = await call("PUT", "/api/testers/lan/limits", { daily: 100, monthly: 1000 });
 
     expect(response.status).toBe(200);
@@ -184,7 +201,7 @@ describe("admin limits and usage", () => {
 
   test("bad limits answer 400; an unknown tester 404", async () => {
     const { call } = setup();
-    await call("POST", "/api/testers", { username: "lan" });
+    await call("POST", "/api/testers", { username: "lan", password });
 
     const bad = await call("PUT", "/api/testers/lan/limits", { daily: -1, monthly: 10 });
     expect(bad.status).toBe(400);
@@ -195,7 +212,7 @@ describe("admin limits and usage", () => {
 
   test("the list shows requests today and this month, own limits and the defaults", async () => {
     const { call, memory } = setup();
-    await call("POST", "/api/testers", { username: "lan" });
+    await call("POST", "/api/testers", { username: "lan", password });
     await call("PUT", "/api/testers/lan/limits", { daily: 100, monthly: 1000 });
     memory.usage.set("lan|DAY#2026-12-21", 7);
     memory.usage.set("lan|DAY#2026-12-20", 50);
@@ -210,7 +227,7 @@ describe("admin limits and usage", () => {
 describe("which AIs a tester can use", () => {
   test("PUT providers stores them in the fixed order and logs admin.providers_changed", async () => {
     const { call, memory, logs } = setup();
-    await call("POST", "/api/testers", { username: "lan" });
+    await call("POST", "/api/testers", { username: "lan", password });
 
     expect(await call("PUT", "/api/testers/lan/providers", { providers: ["openai", "gemini", "openai"] })).toMatchObject({
       status: 200,
@@ -228,8 +245,8 @@ describe("which AIs a tester can use", () => {
 
   test("the list shows each tester's AIs, and the default for the others", async () => {
     const { call } = setup();
-    await call("POST", "/api/testers", { username: "lan" });
-    await call("POST", "/api/testers", { username: "minh" });
+    await call("POST", "/api/testers", { username: "lan", password });
+    await call("POST", "/api/testers", { username: "minh", password });
     await call("PUT", "/api/testers/lan/providers", { providers: ["claude"] });
 
     const { body } = await call("GET", "/api/testers");
@@ -244,7 +261,7 @@ describe("which AIs a tester can use", () => {
     ["missing", {}],
   ])("bad providers (%s) answer 400 and change nothing", async (_case, body) => {
     const { call, memory } = setup();
-    await call("POST", "/api/testers", { username: "lan" });
+    await call("POST", "/api/testers", { username: "lan", password });
     const response = await call("PUT", "/api/testers/lan/providers", body);
 
     expect(response.status).toBe(400);

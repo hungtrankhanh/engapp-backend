@@ -1,5 +1,5 @@
 // The tester token check every AI route uses (BE-06): a valid signature and expiry, then the
-// tester's current profile, so Disable and Reset password take effect at once.
+// tester's current profile, so Disable and Change password take effect at once.
 import type { HttpRequest } from "../shared/http";
 import type { TesterProfile, TesterStore } from "../shared/testers";
 import { readToken } from "../shared/tokens";

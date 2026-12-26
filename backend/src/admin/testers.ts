@@ -1,14 +1,13 @@
-// The admin's tester routes: list, create, disable, enable, reset password, delete. A password is
-// returned once, in the reply to create or reset; only its scrypt hash is stored.
+// The admin's tester routes: list, create, disable, enable, change password, delete. The owner chooses
+// each password; only its scrypt hash is stored, and no reply holds it.
 import { json, jsonBody, type HttpRequest, type HttpResponse } from "../shared/http";
 import type { Logger } from "../shared/log";
-import { hashPassword, newPassword } from "../shared/passwords";
+import { hashPassword, validPassword } from "../shared/passwords";
 import { maxLimit, parseLimits, type Limits } from "../shared/limits";
 import { defaultProviders, parseProviders, providers } from "../shared/providers";
 import { validUsername, type TesterStore } from "../shared/testers";
 
 export interface TesterRouteOptions {
-  password?: () => string;
   hash?: (password: string) => Promise<string>;
   now?: () => Date;
   defaults?: Limits;
@@ -21,7 +20,6 @@ const testerPath = /^\/api\/testers\/([^/]+)(?:\/(disable|enable|reset-password|
 export function testerRoutes(
   store: TesterStore,
   {
-    password = newPassword,
     hash = hashPassword,
     now = () => new Date(),
     defaults = { daily: 300, monthly: 3000 },
@@ -30,6 +28,13 @@ export function testerRoutes(
   return async (request, log, admin) => {
     const { method, path, requestId } = request;
     const notFound = () => json(404, { error: "not_found", requestId });
+    /** The body's password, or undefined when it breaks the rule. */
+    const givenPassword = () => {
+      const value = (jsonBody(request) as { password?: unknown } | undefined)?.password;
+      return typeof value === "string" && validPassword.test(value) ? value : undefined;
+    };
+    const badPassword = () =>
+      json(400, { error: "bad_request", reason: "Password: 8 to 64 letters, digits or symbols, no spaces or accents", requestId });
     const audit = (event: string, target: string) => log.info(event, { admin, target });
 
     if (path === "/api/testers") {
@@ -44,12 +49,13 @@ export function testerRoutes(
           requestId,
         });
       }
-      const plain = password();
-      if (!(await store.create(username, await hash(plain), now()))) {
+      const password = givenPassword();
+      if (password === undefined) return badPassword();
+      if (!(await store.create(username, await hash(password), now()))) {
         return json(409, { error: "username_taken", reason: `${username} already exists`, requestId });
       }
       audit("admin.tester_created", username);
-      return json(201, { username, password: plain });
+      return json(201, { username });
     }
 
     const match = testerPath.exec(path);
@@ -89,10 +95,11 @@ export function testerRoutes(
     if (method !== "POST" || action === undefined) return notFound();
 
     if (action === "reset-password") {
-      const plain = password();
-      if (!(await store.resetPassword(username, await hash(plain)))) return notFound();
+      const password = givenPassword();
+      if (password === undefined) return badPassword();
+      if (!(await store.resetPassword(username, await hash(password)))) return notFound();
       audit("admin.password_reset", username);
-      return json(200, { username, password: plain });
+      return json(200, { username });
     }
 
     const status = action === "disable" ? "disabled" : "active";

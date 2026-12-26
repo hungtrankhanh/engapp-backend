@@ -306,14 +306,13 @@ sequenceDiagram
     participant DB as DynamoDB
     participant LG as log.ts
 
-    Owner->>PG: type a username, click Create
-    PG->>TR: POST /api/testers {username}
-    TR->>TR: jsonBody, validUsername check
-    alt not 3 to 32 of a-z 0-9 - _
+    Owner->>PG: type a username and a password, click Create
+    PG->>TR: POST /api/testers {username, password}
+    TR->>TR: jsonBody, validUsername and validPassword checks
+    alt username or password breaks its rule
         TR-->>PG: 400 bad_request
     else valid
-        TR->>PW: newPassword() 20 characters
-        TR->>PW: hashPassword(plain)
+        TR->>PW: hashPassword(password)
         PW-->>TR: scrypt$N$r$p$salt$key
         TR->>ST: create(username, hash, now)
         ST->>DB: PutItem PROFILE if attribute_not_exists(pk)
@@ -324,8 +323,8 @@ sequenceDiagram
         else created
             ST-->>TR: true
             TR->>LG: info admin.tester_created admin, target
-            TR-->>PG: 201 username and password
-            PG->>PG: showSecret() once, then loadTesters()
+            TR-->>PG: 201 username
+            PG->>PG: loadTesters()
             Owner->>Owner: send the username and password to the tester
         end
     end
@@ -367,13 +366,14 @@ sequenceDiagram
     participant DB as DynamoDB
     participant AZ as proxy/authorize.ts (next AI call)
 
-    PG->>PG: confirm()
-    PG->>TR: POST /api/testers/NAME/reset-password
-    TR->>PW: newPassword(), hashPassword()
+    PG->>PG: openPasswordDialog(name)
+    PG->>TR: POST /api/testers/NAME/reset-password {password}
+    TR->>TR: validPassword check, else 400
+    TR->>PW: hashPassword()
     TR->>ST: resetPassword(name, hash)
     ST->>DB: UpdateItem new hash, failedSignIns 0, remove lockedUntil, tokenVersion + 1
     ST-->>TR: true
-    TR-->>PG: 200 username and the new password, shown once
+    TR-->>PG: 200 username
     Note over AZ: an old token carries the old ver:<br/>tokenVersion differs, so 401 revoked.<br/>The app signs in again with the new password.
 ```
 

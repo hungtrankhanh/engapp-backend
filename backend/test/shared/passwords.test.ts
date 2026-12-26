@@ -1,10 +1,11 @@
 import { expect, test } from "vitest";
-import { checkPassword, hashPassword, newPassword } from "../../src/shared/passwords";
+import { checkPassword, hashPassword, validPassword } from "../../src/shared/passwords";
 
-test("a new password has 20 characters from the unambiguous alphabet, different each time", () => {
-  const passwords = Array.from({ length: 50 }, newPassword);
-  for (const password of passwords) expect(password).toMatch(/^[A-HJ-NP-Za-km-z2-9]{20}$/);
-  expect(new Set(passwords).size).toBe(50);
+test("a password has 8 to 64 keyboard characters without spaces or accents", () => {
+  for (const good of ["lan-2026", "a".repeat(64), `Aa1!"#$%&'()*+,-./:;<=>?@[\\]^_\`{|}~`]) expect(good).toMatch(validPassword);
+  for (const bad of ["", "lan2026", "a".repeat(65), "lan 20261", " lan-2026", "lan-2026\n", "mậtkhẩu2026", "lan-2026🙂"]) {
+    expect(bad).not.toMatch(validPassword);
+  }
 });
 
 test("the hash holds scrypt parameters and salt, not the password; the right password matches, a wrong one doesn't", async () => {

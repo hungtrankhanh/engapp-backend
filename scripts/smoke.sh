@@ -39,7 +39,8 @@ check() {
   return 1
 }
 step=0
-json_body() { printf '{"username":"%s","password":"%s"}' "$1" "$2"; }
+json_text() { printf '%s' "$1" | sed 's/[\\"]/\\&/g'; } # a password may hold a quote or a backslash
+json_body() { printf '{"username":"%s","password":"%s"}' "$(json_text "$1")" "$(json_text "$2")"; }
 
 if check "health" 200 "$URL/health"; then
   grep -qi '^x-request-id:' "$work/headers" || { echo "FAIL  health: no x-request-id header"; failures=$((failures + 1)); }

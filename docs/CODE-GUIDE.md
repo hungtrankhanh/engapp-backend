@@ -177,10 +177,9 @@ Both Lambdas use it. Both Function URLs must therefore use `RESPONSE_STREAM`: on
 
 | Name | Kind | What it does |
 | --- | --- | --- |
-| `alphabet` | constant | Letters and digits without look-alikes (no I, O, l, 0, 1), so a password read aloud or retyped is easy to get right. |
 | `cost` | constant | scrypt N 16384, r 8, p 1: about 16 MB and tens of milliseconds per check, which makes guessing slow. |
 | `derive(password, salt, options)` | function | scrypt as a promise. |
-| `newPassword()` | function | 20 random characters from `alphabet` (about 116 bits). |
+| `validPassword` | constant | The rule for a password the owner types: 8 to 64 keyboard characters, no spaces or accents. |
 | `hashPassword(password)` | function | A new 16-byte salt and the scrypt key, stored as `scrypt$N$r$p$salt$key`, so the parameters can change later without breaking old hashes. |
 | `checkPassword(password, stored)` | function | Parses the stored hash, re-derives with its own parameters, compares in constant time. Any malformed hash means `false`, never a crash. |
 
@@ -243,7 +242,7 @@ Runs once when a container starts, then serves every request:
 | --- | --- |
 | `Authorization` | `{ok: true, tester}` or `{ok: false, status 401 or 403, reason}`. |
 | `AuthorizeDeps` | `testers`, `signingKey`, `now`. |
-| `authorizeTester(request, deps)` | No `Authorization: Bearer` header: 401 `no_token`. `readToken` fails: 401 `bad_token` or `expired`. Then it reads the tester's current profile: deleted, or its `tokenVersion` differs from the token's (password reset since): 401 `revoked`. Disabled: 403 `disabled`. Reading the profile on every call is what makes Disable and Reset password take effect at once, not when the token expires. |
+| `authorizeTester(request, deps)` | No `Authorization: Bearer` header: 401 `no_token`. `readToken` fails: 401 `bad_token` or `expired`. Then it reads the tester's current profile: deleted, or its `tokenVersion` differs from the token's (password reset since): 401 `revoked`. Disabled: 403 `disabled`. Reading the profile on every call is what makes Disable and Change password take effect at once, not when the token expires. |
 
 ### `ai.ts`: forwarding AI calls
 
@@ -290,15 +289,15 @@ Runs once when a container starts, then serves every request:
 
 | Name | What it does |
 | --- | --- |
-| `TesterRouteOptions` | For tests: the password maker, the hasher, the clock, the default limits. |
+| `TesterRouteOptions` | For tests: the hasher, the clock, the default limits. |
 | `AdminRoute` | `(request, log, admin) => response or undefined`; `admin` is the signed-in email, written in the audit lines. |
 | `testerPath` | `/api/testers/<name>` with an optional `/disable`, `/enable`, `/reset-password` or `/limits`. |
 | `testerRoutes(store, options)` | Returns the route. Each change writes an audit line with `admin` and `target`. |
 | ↳ `GET /api/testers` | `{testers: store.list(now), defaults}`. |
-| ↳ `POST /api/testers` | Checks the username, makes a password, stores only its hash; 201 `{username, password}`, the only time the password is ever sent; 409 if taken. Audit `admin.tester_created`. |
+| ↳ `POST /api/testers` | Checks the username and password (400), stores only the password's hash; 201 `{username}`; 409 if taken. Audit `admin.tester_created`. |
 | ↳ `DELETE /api/testers/<name>` | Deletes the tester and their counters. Audit `admin.tester_deleted`. |
 | ↳ `PUT /api/testers/<name>/limits` | `parseLimits`, then `setLimits`; 400 for invalid numbers. Audit `admin.limits_changed`. |
-| ↳ `POST /api/testers/<name>/reset-password` | A new password, its hash saved, `tokenVersion` up (old tokens stop at once); the new password returned once. Audit `admin.password_reset`. |
+| ↳ `POST /api/testers/<name>/reset-password` | Checks the new password (400), saves its hash, `tokenVersion` up (old tokens stop at once). Audit `admin.password_reset`. |
 | ↳ `POST /api/testers/<name>/disable` and `/enable` | Sets the status. Audit `admin.tester_disabled` or `admin.tester_enabled`. |
 
 A name that fails `validUsername`, or a tester that doesn't exist, is 404.
@@ -315,7 +314,7 @@ A name that fails `validUsername`, or a tester that doesn't exist, is 404.
 
 ### `page.html`: the admin page (HTML, CSS and one script)
 
-The markup has a signed-out section with Sign in, and a signed-in section with the create form, the "password shown only now" box, the testers table and the keys table. `__NONCE__` and `__CONFIG__` are filled in by `renderPage`. The script's functions:
+The markup has a signed-out section with Sign in, and a signed-in section with the create form, the change-password dialog, the testers table and the keys table. `__NONCE__` and `__CONFIG__` are filled in by `renderPage`. The script's functions:
 
 | Function | What it does |
 | --- | --- |
@@ -325,11 +324,11 @@ The markup has a signed-out section with Sign in, and a signed-in section with t
 | `signIn()` | Starts Cognito's code flow with PKCE: a random `verifier` and `state` (kept in `sessionStorage`), the SHA-256 `challenge`, then a redirect to Cognito's `/oauth2/authorize`. |
 | `finishSignIn(params)` | Back from Cognito with `?code=…&state=…`: clears the address bar, checks `state`, exchanges the code and `verifier` at Cognito's `/oauth2/token`, keeps the `access_token` in `sessionStorage` (gone when the tab closes). |
 | `api(path, options)` | Every API call: adds `Authorization: Bearer <access token>`. A 401 signs out; any other error shows the server's reason and its request ID. |
-| `showSecret(username, password)` | Shows a new password once, with Copy and Done. |
+| `openPasswordDialog(name)` | Asks for a tester's new password; its form sends `POST /api/testers/<name>/reset-password`. |
 | `cell`, `action`, `when`, `post` | Small helpers: a table cell; a button whose errors appear in the message line; a date or "never"; a POST call. |
 | `limitsForm(name, daily, monthly)` | The per-row form that sends `PUT /api/testers/<name>/limits`, then reloads the table. |
-| `loadTesters()` | `GET /api/testers`, then builds the table: name, status, created, last used, today and this month against the limits, the limits form, and Disable or Enable, Reset password (with a confirm) and Delete (with a confirm). |
-| create form handler | `POST /api/testers` with the username, then `showSecret` and `loadTesters`. |
+| `loadTesters()` | `GET /api/testers`, then builds the table: name, status, created, last used, today and this month against the limits, the limits form, and Disable or Enable, Change password and Delete (with a confirm). |
+| create form handler | `POST /api/testers` with the username and password, then `loadTesters`. |
 | `loadKeys()` | `GET /api/keys`, then one row per provider: set or not set, the last change, and a password field with Save that sends `PUT /api/keys/<provider>` and clears the field. |
 | `signOut()` | Clears `sessionStorage` and goes to Cognito's `/logout`. |
 | `start()` | On load: shows a cancelled sign-in, finishes a sign-in if `?code` is present, then calls `/api/me` and loads testers and keys; on any error shows signed out with the message. |

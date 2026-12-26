@@ -4,7 +4,7 @@ Build order for the EngApp backend. One story at a time: plan, tests first (red)
 
 Three more stories change the iPhone app and live in the EngApp repository: **BE-08** (connect to the server in Settings, after BE-05) and **BE-09** (AI calls through the server with on-device fallback, after BE-06 and BE-07), which BE-10 needs, and **BE-13** (follow the server's choice of AI, after BE-12).
 
-## Testers (10 stories here, 16 days)
+## Testers (11 stories here, 17 days)
 
 | # | Story | Title | Days | Depends on | Status |
 | --- | --- | --- | --- | --- | --- |
@@ -18,6 +18,7 @@ Three more stories change the iPhone app and live in the EngApp repository: **BE
 | 8 | [BE-10](BE-10-go-live-with-testers.md) | Go live with testers | 1 | BE-07; app stories BE-08 and BE-09 in the EngApp repository | Blocked |
 | 9 | [BE-11](BE-11-admin-choose-the-model-for-each-ai.md) | Admin: choose the model for each AI | 1 | BE-04, BE-06 | Green |
 | 10 | [BE-12](BE-12-admin-choose-which-ais-each-tester-can-use.md) | Admin: choose which AIs each tester can use | 1 | BE-03, BE-07 | Green |
+| 11 | [BE-14](BE-14-admin-set-each-testers-password.md) | Admin: set each tester's password | 1 | BE-03 | Green |
 
 ## In the EngApp repository
 

@@ -29,8 +29,9 @@
   th, td { text-align: left; padding: 0.5rem; border-bottom: 1px solid var(--line); vertical-align: middle; }
   td.actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
   .status-disabled { color: #b91c1c; }
-  .secret { border: 2px solid var(--accent); border-radius: 8px; padding: 0.75rem 1rem; margin: 1rem 0; }
-  .secret code { font-size: 1.125rem; user-select: all; }
+  dialog { border: 1px solid var(--line); border-radius: 12px; padding: 1.25rem; max-width: 26rem; }
+  dialog h3 { margin: 0 0 0.75rem; }
+  dialog input { width: 100%; }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -44,6 +45,7 @@
 </header>
 <main>
   <p id="message" role="alert"></p>
+  <p id="done" role="status" class="muted"></p>
 
   <section id="signed-out" hidden>
     <p>Sign in with your admin email, password and authenticator code.</p>
@@ -56,13 +58,24 @@
       <label for="new-username">Username</label>
       <input id="new-username" name="username" required minlength="3" maxlength="32" pattern="[a-z0-9_\-]{3,32}"
              autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="for example lan">
+      <label for="new-password">Password</label>
+      <input id="new-password" name="password" required minlength="8" maxlength="64" pattern="[!-~]{8,64}"
+             title="8 to 64 letters, digits or symbols, no spaces or accents" autocomplete="off" autocapitalize="none" spellcheck="false">
       <button type="submit">Create tester</button>
     </form>
-    <div class="secret" id="secret" hidden>
-      <p>Password for <strong id="secret-user"></strong>, shown only now. Send it to the tester:</p>
-      <p><code id="secret-password"></code> <button type="button" class="secondary" id="copy">Copy</button>
-         <button type="button" class="secondary" id="secret-done">Done</button></p>
-    </div>
+    <p class="muted">Password: 8 to 64 letters, digits or symbols, no spaces or accents. Note it down for the tester; it can't be shown again.</p>
+    <dialog id="password-dialog" aria-labelledby="password-title">
+      <form id="password-form">
+        <h3 id="password-title"></h3>
+        <label for="changed-password">New password</label>
+        <input id="changed-password" required minlength="8" maxlength="64" pattern="[!-~]{8,64}"
+             title="8 to 64 letters, digits or symbols, no spaces or accents" autocomplete="off" autocapitalize="none" spellcheck="false">
+        <p class="muted">The old one stops working at once. The tester signs in again in the app's Settings.</p>
+        <p id="password-error" role="alert" class="status-disabled"></p>
+        <button type="submit">Save password</button>
+        <button type="button" class="secondary" id="password-cancel">Cancel</button>
+      </form>
+    </dialog>
     <p class="muted">AI: each tester uses the first ticked one that has a key, in the order Gemini, Claude, ChatGPT; the next one is the backup. With none ticked, the app uses on-device AI. Testers don't see this.</p>
     <div id="testers"><p class="muted">No testers yet.</p></div>
 
@@ -151,12 +164,6 @@ async function api(path, options = {}) {
 }
 
 // --- Testers ---------------------------------------------------------------------------------------
-
-function showSecret(username, password) {
-  $("secret-user").textContent = username;
-  $("secret-password").textContent = password;
-  $("secret").hidden = false;
-}
 
 function cell(text, className) {
   const td = document.createElement("td");
@@ -293,11 +300,7 @@ async function loadTesters() {
         await post("/api/testers/" + name + (enabled ? "/disable" : "/enable"));
         await loadTesters();
       }),
-      action("Reset password", async () => {
-        if (!confirm("Make a new password for " + name + "? The old one stops working at once.")) return;
-        const reply = await post("/api/testers/" + name + "/reset-password");
-        showSecret(reply.username, reply.password);
-      }),
+      action("Change password", async () => openPasswordDialog(name)),
       action("Delete", async () => {
         if (!confirm("Delete " + name + " and their usage? This can't be undone.")) return;
         await api("/api/testers/" + name, { method: "DELETE" });
@@ -316,21 +319,43 @@ $("create-form").addEventListener("submit", (event) => {
   api("/api/testers", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ username: input.value.trim() }),
+    body: JSON.stringify({ username: input.value.trim(), password: $("new-password").value }),
   })
     .then(async (reply) => {
-      input.value = "";
+      event.target.reset();
       $("message").textContent = "";
-      showSecret(reply.username, reply.password);
+      $("done").textContent = "Created " + reply.username + ". Send them the username and password.";
       await loadTesters();
     })
     .catch((error) => { $("message").textContent = error.message; });
 });
 
-$("copy").addEventListener("click", () => navigator.clipboard.writeText($("secret-password").textContent));
-$("secret-done").addEventListener("click", () => {
-  $("secret").hidden = true;
-  $("secret-password").textContent = "";
+let passwordOf = ""; // whose password the dialog changes
+
+function openPasswordDialog(name) {
+  passwordOf = name;
+  $("password-form").reset();
+  $("password-error").textContent = "";
+  $("done").textContent = "";
+  $("password-title").textContent = "Change the password of " + name;
+  $("password-dialog").showModal();
+}
+
+$("password-cancel").addEventListener("click", () => $("password-dialog").close());
+$("password-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  api("/api/testers/" + passwordOf + "/reset-password", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ password: $("changed-password").value }),
+  })
+    .then(() => {
+      $("password-form").reset();
+      $("password-dialog").close();
+      $("message").textContent = "";
+      $("done").textContent = "Changed the password of " + passwordOf + ".";
+    })
+    .catch((error) => { $("password-error").textContent = error.message; });
 });
 
 // --- AI keys ---------------------------------------------------------------------------------------

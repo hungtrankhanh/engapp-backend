@@ -76,8 +76,8 @@ Build first every time: Terraform uploads whatever is in `backend/dist/`. GitHub
 
 | Task | How |
 | --- | --- |
-| Add a tester | Admin page > Create tester; send the username and password |
-| Tester forgot the password | Admin page > Reset password |
+| Add a tester | Admin page > type a username and password > Create tester; send them both |
+| Tester forgot the password | Admin page > Change password |
 | Stop a tester at once | Admin page > Disable |
 | Change a tester's limits | Admin page > Limits |
 | Change an AI key | Admin page > Keys > paste, Save (live within 5 minutes) |
@@ -103,5 +103,5 @@ Build first every time: Terraform uploads whatever is in `backend/dist/`. GitHub
 | First deploy fails on the Cognito domain | The `cognito_domain_prefix` is already used by another AWS customer: choose another, update the variable, re-run |
 | Admin API answers 401 | `engapp/refusals`: `admin.denied` with `no_token`, `bad_token` or `expired`; sign in again |
 | Admin page or API answers 500 | `engapp/errors-24h`: usually `/engapp/admin/config` unreadable (re-apply) |
-| Tester can't sign in | `engapp/sign-in-failures`: `wrong_credentials` (reset the password in the admin page), `locked` (wait 15 minutes, or reset the password to unlock now), `disabled` (enable them) |
+| Tester can't sign in | `engapp/sign-in-failures`: `wrong_credentials` (change the password in the admin page), `locked` (wait 15 minutes, or change the password to unlock now), `disabled` (enable them) |
 | Every tester is signed out at once | The token-signing key was rotated (its parameter deleted); the app signs in again by itself |

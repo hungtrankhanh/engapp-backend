@@ -4,7 +4,7 @@ Every story in build order. Update a row whenever its plan changes status (rules
 
 | Stories | Done | Green (waiting for the first deploy) | Blocked | Not started |
 | --- | --- | --- | --- | --- |
-| 10 | 0 | 9 | 1 | 0 |
+| 11 | 0 | 10 | 1 | 0 |
 
 | # | Story | Title | Est. | Plan | Status | Planned | Done | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -18,3 +18,4 @@ Every story in build order. Update a row whenever its plan changes status (rules
 | 8 | [BE-10](../stories/BE-10-go-live-with-testers.md) | Go live with testers | 1 | [plan](BE-10-plan.md) | Blocked | 2026-12-21 | | Waits for the owner's AWS account and values; `scripts/smoke.sh` ready |
 | 9 | [BE-11](../stories/BE-11-admin-choose-the-model-for-each-ai.md) | Admin: choose the model for each AI | 1 | [plan](BE-11-plan.md) | Green | 2026-12-26 | | |
 | 10 | [BE-12](../stories/BE-12-admin-choose-which-ais-each-tester-can-use.md) | Admin: choose which AIs each tester can use | 1 | [plan](BE-12-plan.md) | Green | 2026-12-26 | | |
+| 11 | [BE-14](../stories/BE-14-admin-set-each-testers-password.md) | Admin: set each tester's password | 1 | [plan](BE-14-plan.md) | Green | 2026-12-26 | | |
